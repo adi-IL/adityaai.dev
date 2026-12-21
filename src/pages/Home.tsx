@@ -164,15 +164,14 @@ export default function Home() {
               className="flex flex-col items-center lg:items-end"
             >
               <img
-                src="https://res.cloudinary.com/dpdttqyow/image/upload/f_auto,q_auto,w_400/v1768512786/Screenshot_2026-01-198_v3bwry.png"
+                src="/assets/aditya-gaurav.webp"
                 alt="Aditya Gaurav"
                 className="w-40 sm:w-48 lg:w-64 h-auto object-contain"
-                referrerPolicy="no-referrer"
                 loading="eager"
                 decoding="async"
                 fetchPriority="high"
-                width={400}
-                height={296}
+                width={800}
+                height={800}
               />
             </m.div>
           </div>

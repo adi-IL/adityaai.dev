@@ -3,6 +3,11 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "functions": {
+    "api/chat.ts": {
+      "includeFiles": "{src/content/**,scripts/articles-meta.json}"
+    }
+  },
   "redirects": [
     { "source": "/essays", "destination": "/articles", "permanent": true },
     { "source": "/essays/", "destination": "/articles", "permanent": true },

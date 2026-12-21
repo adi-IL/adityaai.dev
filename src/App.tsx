@@ -21,10 +21,6 @@ const Upstream = lazy(() => import('./pages/Upstream'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 const SiteChatWidget = lazy(() => import('./components/SiteChatWidget'));
 
-// Lazy load heavy Three.js backgrounds (desktop fine-pointer without reduced-motion only)
-const AtmosphericBackground = lazy(() => import('./components/AtmosphericBackground'));
-const NetworkBackground = lazy(() => import('./components/NetworkBackground'));
-
 function StaticAtmosphericBackdrop() {
   return (
     <div
@@ -52,107 +48,39 @@ function StaticAtmosphericBackdrop() {
   );
 }
 
-function canRunHeavyWebGL(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
-  if (window.matchMedia('(max-width: 767px)').matches) return false;
-  if (window.matchMedia('(pointer: coarse)').matches) return false;
-  return true;
+function StaticNetworkBackdrop() {
+  const mask =
+    'linear-gradient(to bottom, transparent 0, black 25vh, black calc(100% - 120px), transparent 100%)';
+  return (
+    <div
+      aria-hidden="true"
+      className="absolute top-[90vh] bottom-0 left-0 right-0 overflow-hidden pointer-events-none"
+      style={{
+        maskImage: mask,
+        WebkitMaskImage: mask,
+      }}
+    >
+      <div
+        className="absolute inset-0 opacity-20"
+        style={{
+          backgroundImage:
+            'radial-gradient(circle, rgba(204, 255, 0, 0.55) 0 1px, transparent 1.5px)',
+          backgroundSize: '22px 22px',
+        }}
+      />
+      <div className="absolute inset-0 bg-black/60" />
+    </div>
+  );
 }
 
 function GlobalBackgrounds() {
   const location = useLocation();
-  const isHome = location.pathname === '/';
-  const [shouldRenderWebGL, setShouldRenderWebGL] = useState(false);
-
-  useEffect(() => {
-    if (!isHome) {
-      setShouldRenderWebGL(false);
-      return;
-    }
-
-    const reducedMq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const smallMq = window.matchMedia('(max-width: 767px)');
-    const coarseMq = window.matchMedia('(pointer: coarse)');
-
-    const syncEligibility = () => {
-      if (!canRunHeavyWebGL()) {
-        setShouldRenderWebGL(false);
-      }
-    };
-
-    reducedMq.addEventListener?.('change', syncEligibility);
-    smallMq.addEventListener?.('change', syncEligibility);
-    coarseMq.addEventListener?.('change', syncEligibility);
-
-    if (!canRunHeavyWebGL()) {
-      setShouldRenderWebGL(false);
-      return () => {
-        reducedMq.removeEventListener?.('change', syncEligibility);
-        smallMq.removeEventListener?.('change', syncEligibility);
-        coarseMq.removeEventListener?.('change', syncEligibility);
-      };
-    }
-
-    let cancelled = false;
-    let idleHandle: number | null = null;
-    const schedule = () => {
-      if (cancelled || !canRunHeavyWebGL()) return;
-      const w = window as Window & {
-        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-        cancelIdleCallback?: (id: number) => void;
-      };
-      if (typeof w.requestIdleCallback === 'function') {
-        idleHandle = w.requestIdleCallback(
-          () => {
-            if (!cancelled && canRunHeavyWebGL()) setShouldRenderWebGL(true);
-          },
-          { timeout: 2500 },
-        );
-      } else {
-        idleHandle = window.setTimeout(() => {
-          if (!cancelled && canRunHeavyWebGL()) setShouldRenderWebGL(true);
-        }, 1200);
-      }
-    };
-    const primer = window.setTimeout(schedule, 300);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(primer);
-      reducedMq.removeEventListener?.('change', syncEligibility);
-      smallMq.removeEventListener?.('change', syncEligibility);
-      coarseMq.removeEventListener?.('change', syncEligibility);
-      if (idleHandle !== null) {
-        const w = window as Window & {
-          cancelIdleCallback?: (id: number) => void;
-        };
-        if (typeof w.cancelIdleCallback === 'function') {
-          try {
-            w.cancelIdleCallback(idleHandle);
-          } catch {
-            window.clearTimeout(idleHandle);
-          }
-        } else {
-          window.clearTimeout(idleHandle);
-        }
-      }
-    };
-  }, [isHome]);
-
-  if (!isHome) return null;
+  if (location.pathname !== '/') return null;
 
   return (
     <div className="absolute inset-0 overflow-hidden z-0">
       <StaticAtmosphericBackdrop />
-      {shouldRenderWebGL && (
-        <div className="absolute inset-0 animate-[fadeIn_0.5s_ease-out]">
-          <Suspense fallback={null}>
-            <AtmosphericBackground />
-            <NetworkBackground />
-          </Suspense>
-        </div>
-      )}
+      <StaticNetworkBackdrop />
     </div>
   );
 }

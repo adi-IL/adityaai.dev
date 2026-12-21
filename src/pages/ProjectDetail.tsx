@@ -1,10 +1,10 @@
 import { useParams, Link } from 'react-router-dom';
-import { useMemo, useState, memo } from 'react';
+import { useEffect, useState, memo } from 'react';
 import { m, useScroll } from 'motion/react';
 import { ArrowLeft, ArrowUpRight, Check, ExternalLink, Github, Share2, Trophy } from 'lucide-react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { getProjectBySlug, projects } from '../lib/projects';
+import { getProjectBySlug, loadProject, projects } from '../lib/projects';
 import SEO from '../components/SEO';
 import NewsletterPrompt from '../components/NewsletterPrompt';
 import ProjectSignature from '../components/ProjectSignature';
@@ -48,7 +48,40 @@ export default function ProjectDetail() {
   const { slug } = useParams();
   const project = slug ? getProjectBySlug(slug) : undefined;
   const [isShared, setIsShared] = useState(false);
-  const projectContent = useMemo(() => project?.content ?? '', [project]);
+  const [projectContent, setProjectContent] = useState('');
+  const [loadState, setLoadState] = useState<'idle' | 'loading' | 'error'>('idle');
+
+  useEffect(() => {
+    if (!slug || !project) {
+      setProjectContent('');
+      setLoadState('idle');
+      return;
+    }
+
+    let cancelled = false;
+    setLoadState('loading');
+    setProjectContent('');
+
+    void loadProject(slug)
+      .then((loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          setLoadState('error');
+          return;
+        }
+        setProjectContent(loaded.content);
+        setLoadState('idle');
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadState('error');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slug, project]);
 
   if (!project) {
     return (
@@ -269,17 +302,22 @@ export default function ProjectDetail() {
           {/* Long-form content (memoised body stays referentially stable
               across parent state changes so scroll never triggers a re-parse) */}
           <div className="article-body prose prose-invert prose-zinc max-w-none prose-headings:font-display prose-headings:font-semibold prose-a:text-electric-lime hover:prose-a:text-electric-lime/80 prose-p:leading-[1.75] prose-p:text-zinc-300 prose-li:text-zinc-300 prose-strong:text-zinc-100 prose-code:text-electric-lime prose-code:bg-zinc-900/60 prose-code:px-1.5 prose-code:py-0.5 prose-code:rounded prose-code:before:content-none prose-code:after:content-none prose-pre:bg-[#0a0a0a] prose-pre:border prose-pre:border-zinc-800/80 prose-pre:rounded-2xl">
-            <ProjectMarkdown content={projectContent} />
+            {loadState === 'loading' && !projectContent && (
+              <p className="text-zinc-500 font-mono text-sm">Loading project brief…</p>
+            )}
+            {loadState === 'error' && (
+              <p className="text-red-400 text-sm">Failed to load project content. Please refresh.</p>
+            )}
+            {projectContent && <ProjectMarkdown content={projectContent} />}
           </div>
 
           {/* Footer */}
           <div className="mt-20 rounded-3xl border border-zinc-800/70 bg-[#0a0a0a] p-6 md:p-8 flex flex-col sm:flex-row gap-6 justify-between items-start sm:items-center">
             <div className="flex items-center gap-4">
               <img
-                src="https://res.cloudinary.com/dpdttqyow/image/upload/f_auto,q_auto,w_100/v1768512786/Screenshot_2026-01-198_v3bwry.png"
+                src="/assets/aditya-gaurav.webp"
                 alt="Aditya Gaurav"
                 className="size-12 object-contain rounded-xl border border-zinc-800/80 bg-zinc-950 p-1"
-                referrerPolicy="no-referrer"
                 loading="lazy"
                 decoding="async"
                 width={48}

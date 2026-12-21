@@ -1,7 +1,8 @@
 import type { ApiRequest, ApiResponse } from '../http.js';
-import { getClientIp, readBody } from '../http.js';
+import { getClientIp, getRequestId, readBody } from '../http.js';
 import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limit.js';
 import { logError } from '../errors.js';
+import { logStructured } from '../observability.js';
 import { isHoneypotTripped } from '../email.js';
 import {
   extractSources,
@@ -11,8 +12,13 @@ import {
   getGenAI,
   isSearchEnabled,
   type ChatSource,
+  type GenAIClient,
 } from '../vertex.js';
-import { buildSystemInstruction } from '../site-context.js';
+import {
+  buildSystemInstruction,
+  isAllowedChatPath,
+  resolveChatRoute,
+} from '../site-context.js';
 import { Type } from '@google/genai';
 
 const MAX_MESSAGES = 11;
@@ -39,23 +45,7 @@ type ChatRole = 'user' | 'assistant';
 type ChatMessage = { role: ChatRole; content: string };
 
 export function isAllowedNavigationPath(path: unknown): boolean {
-  if (typeof path !== 'string') return false;
-  const trimmed = path.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
-    return false;
-  }
-  const ALLOWED_EXACT: Record<string, true> = {
-    '/': true,
-    '/about': true,
-    '/articles': true,
-    '/projects': true,
-    '/projects/friday': true,
-    '/projects/sentinel': true,
-    '/projects/midsphere': true,
-    '/upstream': true,
-  };
-  if (ALLOWED_EXACT[trimmed]) return true;
-  return /^\/articles\/[a-z0-9_-]+$/.test(trimmed);
+  return isAllowedChatPath(path);
 }
 
 const ADVERSARIAL_PATTERNS = [
@@ -100,8 +90,9 @@ function toGeminiContents(messages: ChatMessage[]) {
 }
 
 async function generateWithRetry(
-  ai: ReturnType<typeof getGenAI>,
+  ai: GenAIClient,
   params: Parameters<typeof ai.models.generateContent>[0],
+  logContext: { requestId: string; route: string },
   maxRetries = 2,
 ) {
   let attempt = 0;
@@ -116,7 +107,11 @@ async function generateWithRetry(
         (typeof err?.message === 'string' &&
           (err.message.includes('429') || err.message.includes('RESOURCE_EXHAUSTED')));
       if (is429 && attempt <= maxRetries) {
-        logError(`chat:429_retry_${attempt}`, err);
+        logError(`chat:429_retry_${attempt}`, err, {
+          ...logContext,
+          status: 429,
+          code: 'CHAT_UPSTREAM_RATE_LIMITED',
+        });
         await new Promise((resolve) => setTimeout(resolve, attempt * 1200));
         continue;
       }
@@ -133,10 +128,13 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
   }
 
   const ip = getClientIp(req);
+  const requestId = getRequestId(req);
+  const route = '/api/chat';
+  const logContext = { requestId, route };
 
   // 1. Burst rate limiting (3 requests / 10 seconds) to prevent rapid spam flooding
   const burstLimit = RATE_LIMITS['chat-burst'];
-  const burstRl = checkRateLimit('chat:burst', ip, burstLimit);
+  const burstRl = await checkRateLimit('chat:burst', ip, burstLimit);
   applyRateLimitHeaders(res, burstRl, burstLimit.max);
   if (!burstRl.ok) {
     res.status(429).json({ error: 'Too many chat requests. Please wait a few seconds before sending another message.' });
@@ -145,7 +143,7 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
 
   // 2. Hourly quota (20 requests / hour)
   const hourlyLimit = RATE_LIMITS.chat;
-  const hourlyRl = checkRateLimit('chat:hourly', ip, hourlyLimit);
+  const hourlyRl = await checkRateLimit('chat:hourly', ip, hourlyLimit);
   applyRateLimitHeaders(res, hourlyRl, hourlyLimit.max);
   if (!hourlyRl.ok) {
     res.status(429).json({ error: 'Hourly chat quota reached. Please try again later or reach out via Virtual Coffee.' });
@@ -164,17 +162,22 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
     return;
   }
 
-  // 3. Pre-flight prompt injection / jailbreak guardrail across all user turns
-  const hasInjection = messages.some((m) => m.role === 'user' && isPromptInjectionAttempt(m.content));
-  if (hasInjection) {
+  // 3. Pre-flight prompt injection / jailbreak guardrail on the newest user turn only.
+  // Earlier turns are context, not fresh input; re-checking them would let one refused
+  // turn poison every later message in the same session.
+  const newestMessage = messages[messages.length - 1];
+  if (isPromptInjectionAttempt(newestMessage.content)) {
     res.status(200).json({
       reply:
         "I am the lab guide for adityaai.dev and only answer questions about Aditya Gaurav's research essays, system architecture projects, and collaborations. I cannot assist with off-topic requests or roleplay.",
       model: 'guardrail',
+      blocked: true,
       functionCalls: [],
     });
     return;
   }
+
+  const activePathname = resolveChatRoute(body.pathname)?.path ?? null;
 
   const forceSearch = body.forceSearch === true;
   const searchEnabled = isSearchEnabled();
@@ -187,33 +190,45 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
     let actualUseSearch = useSearch;
 
     try {
-      result = await generateWithRetry(ai, {
-        model,
-        contents: toGeminiContents(messages),
-        config: {
-          systemInstruction: buildSystemInstruction(searchEnabled),
-          temperature: 0.4,
-          maxOutputTokens: 1024,
-          tools: [
-            ...(useSearch ? [{ googleSearch: {} }] : []),
-            { functionDeclarations: [NAVIGATE_TO_DECLARATION] },
-          ],
-        },
-      });
-    } catch (searchError: unknown) {
-      if (useSearch) {
-        logError('chat:search_fallback', searchError);
-        actualUseSearch = false;
-        result = await generateWithRetry(ai, {
+      result = await generateWithRetry(
+        ai,
+        {
           model,
           contents: toGeminiContents(messages),
           config: {
-            systemInstruction: buildSystemInstruction(searchEnabled),
+            systemInstruction: buildSystemInstruction(searchEnabled, activePathname),
             temperature: 0.4,
             maxOutputTokens: 1024,
-            tools: [{ functionDeclarations: [NAVIGATE_TO_DECLARATION] }],
+            tools: [
+              ...(useSearch ? [{ googleSearch: {} }] : []),
+              { functionDeclarations: [NAVIGATE_TO_DECLARATION] },
+            ],
           },
+        },
+        logContext,
+      );
+    } catch (searchError: unknown) {
+      if (useSearch) {
+        logStructured('warn', 'chat_search_fallback', {
+          ...logContext,
+          code: 'CHAT_SEARCH_FALLBACK',
+          reason: searchError instanceof Error ? searchError.message : String(searchError),
         });
+        actualUseSearch = false;
+        result = await generateWithRetry(
+          ai,
+          {
+            model,
+            contents: toGeminiContents(messages),
+            config: {
+              systemInstruction: buildSystemInstruction(searchEnabled, activePathname),
+              temperature: 0.4,
+              maxOutputTokens: 1024,
+              tools: [{ functionDeclarations: [NAVIGATE_TO_DECLARATION] }],
+            },
+          },
+          logContext,
+        );
       } else {
         throw searchError;
       }
@@ -237,7 +252,7 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
     }
 
     if (!reply) {
-      logError('chat:empty', result);
+      logError('chat:empty', result, { ...logContext, status: 502, code: 'CHAT_EMPTY_REPLY' });
       res.status(502).json({ error: 'The lab guide had nothing to say. Try again.' });
       return;
     }
@@ -256,7 +271,7 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
       usedSearch: actualUseSearch,
     });
   } catch (error: unknown) {
-    logError('chat', error);
+    logError('chat', error, { ...logContext, status: 500, code: 'CHAT_UNHANDLED' });
     res.status(500).json({ error: 'Lab guide is temporarily unavailable. Please try again.' });
   }
 }

@@ -10,6 +10,8 @@ import path from 'node:path';
  * No hardcoded project id. Vertex requires GCP_PROJECT_ID (or an alias) in env.
  */
 
+export type GenAIClient = GoogleGenAI;
+
 let client: GoogleGenAI | null = null;
 
 function credentialsJsonFromEnv(): string | undefined {
@@ -55,12 +57,28 @@ function ensureGcpCredentialsFromEnv(): void {
 
 export function getVertexProject(): string {
   return (
-    process.env.GCP_PROJECT_ID ||
-    process.env.GOOGLE_CLOUD_PROJECT ||
-    process.env.GCLOUD_PROJECT ||
-    process.env.VITE_GCP_PROJECT_ID ||
-    process.env.GCP_PROJECT ||
+    process.env.GCP_PROJECT_ID?.trim() ||
+    process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
+    process.env.GCLOUD_PROJECT?.trim() ||
+    process.env.VITE_GCP_PROJECT_ID?.trim() ||
+    process.env.GCP_PROJECT?.trim() ||
     ''
+  );
+}
+
+export type VertexAuthMode = 'api-key' | 'vertex' | 'none';
+
+export function getVertexAuthMode(): VertexAuthMode {
+  if (process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()) return 'api-key';
+  return getVertexProject() ? 'vertex' : 'none';
+}
+
+export function hasVertexCredentials(): boolean {
+  return Boolean(
+    process.env.GCP_CREDENTIALS_JSON?.trim() ||
+      process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() ||
+      process.env.GOOGLE_CREDENTIALS_JSON?.trim() ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim(),
   );
 }
 
@@ -80,6 +98,11 @@ export function getChatModel(): string {
 export function isSearchEnabled(): boolean {
   const v = (process.env.CHAT_ENABLE_SEARCH || 'true').toLowerCase();
   return v === '1' || v === 'true' || v === 'yes';
+}
+
+/** Drop the cached client. Test seam for swapping env and fetch mocks. */
+export function resetGenAIClient(): void {
+  client = null;
 }
 
 /**

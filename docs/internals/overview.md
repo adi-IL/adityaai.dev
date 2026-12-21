@@ -37,11 +37,13 @@ api/                      Vercel entrypoints (thin)
   c2h-report.ts
   chat.ts
   feedback.ts
+  health.ts
   subscribe.ts
   subscribe/confirm.ts
   virtual-coffee.ts
+  vitals.ts
 lib/                      Shared server logic
-  handlers/               chat.ts, subscribe.ts, feedback.ts, virtual-coffee.ts, c2h-report.ts
+  handlers/               chat.ts, subscribe.ts, feedback.ts, virtual-coffee.ts, c2h-report.ts, health.ts, vitals.ts
   vertex.ts               Gemini / Vertex client
   site-context.ts         Chat system prompt
   email.ts, errors.ts, http.ts, rate-limit.ts
@@ -80,14 +82,14 @@ docs/
 | `/essays` | Redirect | Permanent redirect to `/articles` |
 | `/articles/:slug` | Essay detail | Lazy markdown, reading telemetry, feedback, related |
 | `/projects` | Project grid | `src/lib/projects.ts`, `src/lib/upstream.ts`, `src/lib/upstreamLedger.ts` |
-| `/projects/:slug` | Project detail | Markdown and metrics in `src/lib/projects.ts` |
+| `/projects/:slug` | Project detail | Metrics in `src/lib/projects.ts`, lazy markdown in `src/content/projects/` |
 | `/about` | Bio / certs | Focus areas, certs, and live shelf/project/upstream counts |
 | `/upstream` | `src/pages/Upstream.tsx` | Open-source merged PR ledger (`src/data/upstream-ledger.json`) |
 | `*` | NotFound | `noIndex` SEO |
 
 The `/projects` receipt strip shows the four curated receipts as one-line summaries while `/upstream` carries the full Issue and Fix account, joined by pull request URL.
 
-SEO is `react-helmet-async` plus prerendered HTML (title, OG, JSON-LD). `GlobalBackgrounds` in `src/App.tsx` renders a static CSS atmospheric fallback on `/` and defers loading `AtmosphericBackground` and `NetworkBackground` (`three` and `vanta`) on `/` via `requestIdleCallback` only on fine-pointer desktop viewports without `prefers-reduced-motion`, while `src/lib/gpu` holds the standalone WebGPU/WebGL2 shader runtime tested in `tests/gpu.test.ts`.
+SEO is `react-helmet-async` plus prerendered HTML (title, OG, JSON-LD). `GlobalBackgrounds` in `src/App.tsx` renders the `/` backdrop as CSS only: an atmospheric glow plus a masked dot field. No Three.js or Vanta ships to the client. `src/lib/gpu` holds the standalone WebGPU/WebGL2 shader runtime tested in `tests/gpu.test.ts`.
 
 ## Backend
 
@@ -100,7 +102,7 @@ Request → api/<name>.ts (or Express)
 
 | Concern | Module |
 | --- | --- |
-| Rate limits | `lib/rate-limit.ts` (in-memory; per isolate on Vercel) |
+| Rate limits | `lib/rate-limit.ts` (Upstash Redis when configured, per-isolate memory fallback) |
 | Input clamp / email | `lib/email.ts` |
 | Public error messages | `lib/errors.ts` |
 | Gemini client | `lib/vertex.ts` |
@@ -115,6 +117,7 @@ Request → api/<name>.ts (or Express)
 | GitHub `adi-IL/adityaai.dev` | Source |
 | Google Cloud Vertex AI | Lab guide. Default model `gemini-3.7-flash` |
 | Resend | Transactional email |
+| Upstash Redis | Cross-isolate rate limits (optional; memory fallback) |
 | Cloudinary | Brand and OG images (CDN URLs in HTML) |
 | Fontshare / Google Fonts | Typography (CSP in `vercel.json`) |
 

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 /**
  * Minimal request/response shapes shared by Express and Vercel Node handlers.
  */
@@ -29,6 +31,17 @@ function firstForwardedIp(header: string | string[] | undefined): string | undef
     .split(',')
     .map((s) => s.trim())
     .find(Boolean);
+}
+
+export function getRequestId(req: Pick<ApiRequest, 'headers'>): string {
+  for (const key of ['x-vercel-id', 'x-request-id'] as const) {
+    const raw = req.headers[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim().slice(0, 128);
+    }
+  }
+  return randomUUID();
 }
 
 export function getClientIp(req: ApiRequest): string {

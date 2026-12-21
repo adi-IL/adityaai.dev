@@ -4,9 +4,54 @@ JSON unless noted. Handlers: `lib/handlers/*`. Production: Vercel `api/`. Local:
 
 Local base: `http://localhost:3000`. Production canonical host: `https://www.adityaai.dev`. Vercel alias: `https://adityaaidev.vercel.app`.
 
+Rate limits are async. With `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` set they use Upstash Redis; otherwise they fall back to per-isolate memory. See [how it works](./how-it-works.md#rate-limits).
+
 ## `GET /api/health`
 
-Local Express only. `{ "status": "ok" }`. Not a Vercel function.
+Shared handler `lib/handlers/health.ts`, served by both Vercel (`api/health.ts`) and local Express. Returns `200` when ready, `503` when Resend or Vertex config is missing. Never returns env values.
+
+```json
+{
+  "status": "ok",
+  "timestamp": "2026-12-22T00:00:00.000Z",
+  "components": {
+    "env": { "ok": true, "resend": true, "vertex": true, "upstash": true },
+    "rateLimit": { "ok": true, "backend": "upstash", "crossIsolate": true },
+    "resend": { "ok": true, "configured": true },
+    "vertex": {
+      "ok": true,
+      "configured": true,
+      "mode": "vertex",
+      "project": true,
+      "credentials": true
+    }
+  }
+}
+```
+
+| Status | Meaning |
+| --- | --- |
+| 200 | Ready. `status` is `ok` with Upstash, `degraded` with the memory fallback. |
+| 503 | `status` is `unavailable`: `RESEND_API_KEY` or Vertex config is missing. |
+| 405 | Not GET/HEAD |
+
+`rateLimit.backend` is `upstash` only when both Upstash env vars are present. `vertex.mode` is `api-key`, `vertex`, or `none`. All component values are booleans or mode names.
+
+## `POST /api/vitals`
+
+Minimal Web Vitals beacon from `src/lib/vitals.ts`. No third-party analytics.
+
+```json
+{ "path": "/articles/memory-stacks-for-agents", "lcp": 1234.5, "cls": 0.02, "inp": 96 }
+```
+
+The client observes LCP, CLS, and INP, then sends one beacon on `pagehide` or when the page becomes hidden. Invalid or empty metrics are dropped. Each accepted beacon logs one structured `web_vitals` JSON line with request id, route, path, and metrics.
+
+| Status | Meaning |
+| --- | --- |
+| 204 | Accepted or ignored |
+| 405 | Not POST |
+| 429 | 30 / minute / IP (`vitals`) |
 
 ## `POST /api/chat`
 
@@ -17,6 +62,7 @@ Request:
 ```json
 {
   "messages": [{ "role": "user", "content": "What is FRIDAY?" }],
+  "pathname": "/projects/friday",
   "forceSearch": false,
   "website": ""
 }
@@ -25,6 +71,7 @@ Request:
 | Field | Notes |
 | --- | --- |
 | `messages` | Required. Odd length, alternating `user`/`assistant` starting and ending with `user`. Slices to last 11 turns (`MAX_MESSAGES = 11`), 2,000 characters each. |
+| `pathname` | Optional. Current browser pathname. Only known site routes are accepted (`/`, `/articles`, `/articles/:slug`, `/projects`, `/projects/:slug`, `/about`, `/upstream`). Invalid paths are ignored. Valid article/project routes inject bounded active-page context into the system prompt. |
 | `forceSearch` | Optional. Hint to use Google Search grounding if enabled. |
 | `website` | Honeypot (`website`, `_gotcha`, or `company_url`). Non-empty returns a fake `200` success. |
 
@@ -40,7 +87,7 @@ Request:
 }
 ```
 
-`functionCalls` is an array (`[]` when none; omitted only on honeypot `200`). `sources` only appears when search grounding returned citations. Prompt-injection guardrail matches return `200` with `model: "guardrail"` and `functionCalls: []`.
+`functionCalls` is an array (`[]` when none; omitted only on honeypot `200`). `sources` only appears when search grounding returned citations. `navigateTo` targets are validated against `scripts/articles-meta.json` and the project registry; invalid targets are dropped. The prompt-injection guardrail checks only the newest user turn. A match returns `200` with `model: "guardrail"`, `blocked: true`, and `functionCalls: []`.
 
 | Status | Meaning |
 | --- | --- |
@@ -119,9 +166,10 @@ Confirm attempts: 10 / hour / (IP + email) (`subscribe:confirm`). Rate-limited c
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Missing name, invalid email, or Resend rejected owner email |
+| 400 | Missing name or invalid email |
 | 405 | Not POST |
 | 429 | 5 / hour / IP |
+| 502 | Resend rejected owner email |
 | 500 | Missing `RESEND_API_KEY` or unhandled exception |
 
 ## `POST /api/feedback`
@@ -185,9 +233,10 @@ One owner email per call. Recipient + subject fixed server-side.
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Missing hostname, supportUser, password, externalIp, or Resend rejected email |
+| 400 | Missing hostname, supportUser, password, or externalIp |
 | 405 | Not POST |
 | 429 | 15 / hour / IP |
+| 502 | Resend rejected email |
 | 500 | Missing `RESEND_API_KEY` or unhandled exception |
 
 ## Handler map
@@ -200,6 +249,8 @@ One owner email per call. Recipient + subject fixed server-side.
 | `handleVirtualCoffee` | `api/virtual-coffee.ts` | `POST /api/virtual-coffee` |
 | `handleFeedback` | `api/feedback.ts` | `POST /api/feedback` |
 | `handleC2hReport` | `api/c2h-report.ts` | `POST /api/c2h-report` |
+| `handleHealth` | `api/health.ts` | `GET /api/health` |
+| `handleVitals` | `api/vitals.ts` | `POST /api/vitals` |
 
 ## Client call sites
 
@@ -210,3 +261,4 @@ One owner email per call. Recipient + subject fixed server-side.
 | `VirtualCoffeePopup` | `/api/virtual-coffee` |
 | `ArticleFeedback` | `/api/feedback` |
 | `c2-h.ps1` / `c2-h.sh` | `/api/c2h-report` |
+| `src/lib/vitals.ts` | `/api/vitals` |

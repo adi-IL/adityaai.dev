@@ -24,6 +24,10 @@ npm run dev
 | `npm run clean` | `rm -rf dist` |
 | `npm run lint` | `tsc --noEmit` |
 | `npm test` | `tsx --test tests/*.test.ts` |
+| `npm run test:upgrades` | Dedicated route-chat, observability, and bundle regression checks. Run after `npm run build`. |
+| `npm run test:route-chat` | Route-aware chat recovery integration check |
+| `npm run test:observability` | Limiter fallback, health, and vitals integration check |
+| `npm run check:bundle` | Post-build bundle graph and entry-size budget check |
 | `npm run meta` | Write `scripts/articles-meta.json` only |
 | `npm run sync:ledger` | `node scripts/sync-ledger.mjs`, refreshes `src/data/upstream-ledger.json` and runs the upstream guard |
 | `npm run doctor` | `node .cursor/skills/verify-adityaai/scripts/doctor.mjs` (11 HTTP route, redirect, 404, `llms.txt`, and `sitemap.xml` checks) |
@@ -41,6 +45,15 @@ Names only. Values live in the host, never in git.
 | `SUBSCRIBE_SECRET` | No | HMAC for confirm links. Defaults to `RESEND_API_KEY`. |
 | `APP_URL` | No | Origin in confirm emails (alias `SITE_URL`). Default `https://www.adityaai.dev`. |
 | `NOTIFY_EMAIL` | No | Owner inbox for leads, feedback, `c2h-report`, and confirmed subscribers. Default `aiexpert@adityaai.dev`. |
+
+### Rate limits (Upstash Redis REST)
+
+Optional. With both set, limits are shared across Vercel isolates. Missing env or a Redis error falls back to the per-isolate memory limiter.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `UPSTASH_REDIS_REST_URL` | No | Upstash Redis REST endpoint |
+| `UPSTASH_REDIS_REST_TOKEN` | No | Upstash REST token |
 
 ### Lab guide (Vertex / Gemini)
 
@@ -60,7 +73,7 @@ Auth order in `lib/vertex.ts`:
 
 ## Local vs production APIs
 
-Local Express in `server.ts` serves the same handlers as Vercel `api/*.ts`, plus `GET /api/health` (`{ "status": "ok" }`). There is no `api/health.ts`, so production has no `/api/health`.
+Local Express in `server.ts` serves the same handlers as Vercel `api/*.ts`, including `GET /api/health` and `POST /api/vitals`. Health returns `200` when ready and `503` when Resend or Vertex config is missing. It reports component presence and the rate-limit backend, never secret values.
 
 Local Express mounts `GET /api/subscribe/confirm` only. The handler itself accepts GET and POST.
 

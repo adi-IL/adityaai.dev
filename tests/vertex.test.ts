@@ -44,4 +44,10 @@ describe('getVertexProject', () => {
       assert.equal(getVertexProject(), 'example-project');
     });
   });
+
+  it('ignores whitespace-only project env values', () => {
+    withProjectEnv({ GCP_PROJECT_ID: '   ' }, () => {
+      assert.equal(getVertexProject(), '');
+    });
+  });
 });

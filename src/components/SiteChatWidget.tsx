@@ -13,8 +13,14 @@ import {
 type Role = 'user' | 'assistant';
 type Msg = { role: Role; content: string };
 type Source = { title?: string; uri?: string };
+type ChatRequestBody = {
+  messages: Msg[];
+  pathname: string;
+  website: string;
+};
 
 const STORAGE_KEY = 'adityaai:lab-chat-v1';
+const MAX_HISTORY_MESSAGES = 10;
 const DEFAULT_STARTERS = [
   "What's Memory Stacks about?",
   'What is FRIDAY?',
@@ -63,9 +69,25 @@ function loadSession(): Msg[] {
   }
 }
 
+function normalizeHistory(raw: Msg[]): Msg[] {
+  const alternating: Msg[] = [];
+  for (const m of raw) {
+    const expectedRole: Role = alternating.length % 2 === 0 ? 'user' : 'assistant';
+    if (m.role !== expectedRole) continue;
+    const trimmed = m.content.trim();
+    if (!trimmed) continue;
+    alternating.push({ role: m.role, content: trimmed });
+  }
+  // Drop any trailing unanswered user turn so the next request keeps strict alternation.
+  if (alternating.length % 2 === 1) {
+    alternating.pop();
+  }
+  return alternating.slice(-MAX_HISTORY_MESSAGES);
+}
+
 function saveSession(messages: Msg[]) {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-12)));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages.slice(-MAX_HISTORY_MESSAGES)));
   } catch {
     /* ignore */
   }
@@ -85,9 +107,14 @@ export default function SiteChatWidget({ defaultOpen = false }: { defaultOpen?: 
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastSentRef = useRef<number>(0);
+  // Persisted conversation history. Blocked and failed turns never enter it.
+  const historyRef = useRef<Msg[]>([]);
+  const generationRef = useRef(0);
 
   useEffect(() => {
-    setMessages(loadSession());
+    const loaded = normalizeHistory(loadSession());
+    historyRef.current = loaded;
+    setMessages(loaded);
   }, []);
 
   useEffect(() => {
@@ -106,9 +133,12 @@ export default function SiteChatWidget({ defaultOpen = false }: { defaultOpen?: 
   }, [messages, open, loading]);
 
   function clearChat() {
+    generationRef.current += 1;
+    historyRef.current = [];
     setMessages([]);
     setSources([]);
     setError('');
+    setLoading(false);
     try {
       sessionStorage.removeItem(STORAGE_KEY);
     } catch {
@@ -127,29 +157,37 @@ export default function SiteChatWidget({ defaultOpen = false }: { defaultOpen?: 
     }
     lastSentRef.current = now;
 
+    const gen = generationRef.current;
+    const requestMessages: Msg[] = [...historyRef.current.slice(-MAX_HISTORY_MESSAGES), { role: 'user', content }];
     const next: Msg[] = [...messages, { role: 'user', content }];
     setMessages(next);
-    saveSession(next);
     setInput('');
     setLoading(true);
     setError('');
     setSources([]);
 
+    const payload: ChatRequestBody = {
+      messages: requestMessages,
+      pathname: location.pathname,
+      website: '',
+    };
+
     try {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: next,
-          website: '',
-        }),
+        body: JSON.stringify(payload),
       });
+      if (generationRef.current !== gen) return;
       const data = (await res.json().catch(() => ({}))) as {
         reply?: string;
         error?: string;
+        model?: string;
+        blocked?: boolean;
         sources?: Source[];
         functionCalls?: Array<{ name: string; args: Record<string, unknown> }>;
       };
+      if (generationRef.current !== gen) return;
       if (!res.ok) {
         setError(typeof data.error === 'string' ? data.error : 'Something went wrong.');
         return;
@@ -158,6 +196,13 @@ export default function SiteChatWidget({ defaultOpen = false }: { defaultOpen?: 
       const reply = (data.reply || '').trim();
       if (!reply && !data.functionCalls?.length) {
         setError('Empty reply. Try again.');
+        return;
+      }
+
+      const assistant: Msg = { role: 'assistant', content: reply };
+      if (data.blocked === true || data.model === 'guardrail') {
+        // Show the refusal in this session, but do not persist or re-send the blocked turn.
+        setMessages([...next, assistant]);
         return;
       }
 
@@ -178,14 +223,19 @@ export default function SiteChatWidget({ defaultOpen = false }: { defaultOpen?: 
         }
       }
 
-      const withAssistant: Msg[] = [...next, { role: 'assistant', content: reply }];
-      setMessages(withAssistant);
+      const withAssistant: Msg[] = [...requestMessages, assistant].slice(-MAX_HISTORY_MESSAGES);
+      historyRef.current = withAssistant;
       saveSession(withAssistant);
+      setMessages([...next, assistant]);
       if (Array.isArray(data.sources)) setSources(data.sources);
     } catch {
-      setError('Failed to reach the lab guide. Check your connection.');
+      if (generationRef.current === gen) {
+        setError('Failed to reach the lab guide. Check your connection.');
+      }
     } finally {
-      setLoading(false);
+      if (generationRef.current === gen) {
+        setLoading(false);
+      }
     }
   }
 

@@ -10,6 +10,8 @@ import { handleFeedback } from './lib/handlers/feedback.js';
 import { handleVirtualCoffee } from './lib/handlers/virtual-coffee.js';
 import { handleC2hReport } from './lib/handlers/c2h-report.js';
 import { handleChat } from './lib/handlers/chat.js';
+import { handleHealth } from './lib/handlers/health.js';
+import { handleVitals } from './lib/handlers/vitals.js';
 import { projects } from './src/lib/projects.js';
 
 dotenv.config({ path: ['.env.local', '.env'] });
@@ -36,8 +38,8 @@ async function startServer() {
 
   app.use('/api/', apiLimiter);
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ status: 'ok' });
+  app.all('/api/health', (req, res) => {
+    handleHealth(req, res);
   });
 
   app.post('/api/subscribe', (req, res) => {
@@ -62,6 +64,10 @@ async function startServer() {
 
   app.post('/api/chat', (req, res) => {
     void handleChat(req, res);
+  });
+
+  app.all('/api/vitals', (req, res) => {
+    void handleVitals(req, res);
   });
 
   // Match vercel.json permanent redirects and hard 404s on unknown article/project slugs.

@@ -1,27 +1,50 @@
 /**
  * Never leak upstream/provider error messages to clients.
+ * Error logs are one structured JSON line per failure.
  */
+
+import { logStructured } from './observability.js';
+
+export type ErrorLogContext = {
+  requestId?: string;
+  route?: string;
+  status?: number;
+  code?: string;
+};
 
 export function publicErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again later.'): string {
   // Only surface our own short, intentional validation-style messages.
   if (error && typeof error === 'object' && 'publicMessage' in error) {
-    const msg = (error as { publicMessage?: unknown }).publicMessage;
+    const msg = error.publicMessage;
     if (typeof msg === 'string' && msg.length > 0 && msg.length < 200) return msg;
   }
   return fallback;
 }
 
-export function logError(scope: string, error: unknown): void {
-  const message =
-    error instanceof Error
-      ? error.message
-      : typeof error === 'string'
-        ? error
-        : JSON.stringify(error);
-  console.error(`[${scope}]`, message);
-  if (error instanceof Error && error.stack) {
-    console.error(error.stack);
+function errorMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  try {
+    return JSON.stringify(error) ?? 'Unknown error';
+  } catch {
+    return String(error);
   }
+}
+
+export function logError(scope: string, error: unknown, context: ErrorLogContext = {}): void {
+  const message = errorMessage(error);
+  const stack = error instanceof Error && error.stack ? error.stack : undefined;
+
+  logStructured('error', 'request_error', {
+    requestId: context.requestId || 'unknown',
+    route: context.route || 'unknown',
+    status: context.status ?? 500,
+    code: context.code || scope,
+    scope,
+    message,
+    ...(error instanceof Error ? { errorName: error.name } : {}),
+    ...(stack ? { stack } : {}),
+  });
 }
 
 export class PublicError extends Error {
