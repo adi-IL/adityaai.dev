@@ -51,10 +51,11 @@ SiteChatWidget  --POST /api/chat-->  api/chat.ts
 
 - Default model `gemini-3.7-flash` (`GEMINI_MODEL`). `temperature: 0.4`, `maxOutputTokens: 1024`.
 - System prompt includes the essay list, project cards, upstream ledger summary, and contact paths.
+- The widget sends the current `pathname`. Known article/project routes add bounded active-page context (essay title + markdown body from `src/content/articles/`, or project content from the registry) so "this essay" resolves to the page being viewed.
 - Starter chips change with the active route.
-- The model may emit `navigateTo` with a `path`. If there is no text, the handler fills `Navigating to {path}...`.
+- The model may emit `navigateTo` with a `path` validated against `scripts/articles-meta.json` and the project registry. Invalid targets are dropped. If there is no text, the handler fills `Navigating to {path}...`.
 - If `CHAT_ENABLE_SEARCH` is true (default) and the last user message looks external, the request may include Google Search grounding. Citations come back as `sources`.
-- Client history is `sessionStorage` only (last 12 messages, 2-second client send cooldown). The server accepts odd-length alternating `user`/`assistant` arrays ending in `user` and keeps the last 11 messages (`MAX_MESSAGES = 11`). No server-side chat log.
+- Client history is `sessionStorage` only (last 12 messages, 2-second client send cooldown). Blocked guardrail turns are shown but not persisted or re-sent. The server accepts odd-length alternating `user`/`assistant` arrays ending in `user`, keeps the last 11 messages (`MAX_MESSAGES = 11`), and runs the injection guardrail only on the newest user turn. No server-side chat log.
 - Honeypot fields (`website`, `_gotcha`, `company_url`). 3 requests / 10 seconds / IP burst and 20 requests / hour / IP. Max 11 messages per request, 2,000 characters each.
 
 ## Newsletter

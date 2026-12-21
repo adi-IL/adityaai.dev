@@ -62,6 +62,7 @@ Request:
 ```json
 {
   "messages": [{ "role": "user", "content": "What is FRIDAY?" }],
+  "pathname": "/projects/friday",
   "forceSearch": false,
   "website": ""
 }
@@ -70,6 +71,7 @@ Request:
 | Field | Notes |
 | --- | --- |
 | `messages` | Required. Odd length, alternating `user`/`assistant` starting and ending with `user`. Slices to last 11 turns (`MAX_MESSAGES = 11`), 2,000 characters each. |
+| `pathname` | Optional. Current browser pathname. Only known site routes are accepted (`/`, `/articles`, `/articles/:slug`, `/projects`, `/projects/:slug`, `/about`, `/upstream`). Invalid paths are ignored. Valid article/project routes inject bounded active-page context into the system prompt. |
 | `forceSearch` | Optional. Hint to use Google Search grounding if enabled. |
 | `website` | Honeypot (`website`, `_gotcha`, or `company_url`). Non-empty returns a fake `200` success. |
 
@@ -85,7 +87,7 @@ Request:
 }
 ```
 
-`functionCalls` is an array (`[]` when none; omitted only on honeypot `200`). `sources` only appears when search grounding returned citations. Prompt-injection guardrail matches return `200` with `model: "guardrail"` and `functionCalls: []`.
+`functionCalls` is an array (`[]` when none; omitted only on honeypot `200`). `sources` only appears when search grounding returned citations. `navigateTo` targets are validated against `scripts/articles-meta.json` and the project registry; invalid targets are dropped. The prompt-injection guardrail checks only the newest user turn. A match returns `200` with `model: "guardrail"`, `blocked: true`, and `functionCalls: []`.
 
 | Status | Meaning |
 | --- | --- |

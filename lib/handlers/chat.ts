@@ -13,7 +13,11 @@ import {
   type ChatSource,
   type GenAIClient,
 } from '../vertex.js';
-import { buildSystemInstruction } from '../site-context.js';
+import {
+  buildSystemInstruction,
+  isAllowedChatPath,
+  resolveChatRoute,
+} from '../site-context.js';
 import { Type } from '@google/genai';
 
 const MAX_MESSAGES = 11;
@@ -40,23 +44,7 @@ type ChatRole = 'user' | 'assistant';
 type ChatMessage = { role: ChatRole; content: string };
 
 export function isAllowedNavigationPath(path: unknown): boolean {
-  if (typeof path !== 'string') return false;
-  const trimmed = path.trim();
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
-    return false;
-  }
-  const ALLOWED_EXACT: Record<string, true> = {
-    '/': true,
-    '/about': true,
-    '/articles': true,
-    '/projects': true,
-    '/projects/friday': true,
-    '/projects/sentinel': true,
-    '/projects/midsphere': true,
-    '/upstream': true,
-  };
-  if (ALLOWED_EXACT[trimmed]) return true;
-  return /^\/articles\/[a-z0-9_-]+$/.test(trimmed);
+  return isAllowedChatPath(path);
 }
 
 const ADVERSARIAL_PATTERNS = [
@@ -173,17 +161,22 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
     return;
   }
 
-  // 3. Pre-flight prompt injection / jailbreak guardrail across all user turns
-  const hasInjection = messages.some((m) => m.role === 'user' && isPromptInjectionAttempt(m.content));
-  if (hasInjection) {
+  // 3. Pre-flight prompt injection / jailbreak guardrail on the newest user turn only.
+  // Earlier turns are context, not fresh input; re-checking them would let one refused
+  // turn poison every later message in the same session.
+  const newestMessage = messages[messages.length - 1];
+  if (isPromptInjectionAttempt(newestMessage.content)) {
     res.status(200).json({
       reply:
         "I am the lab guide for adityaai.dev and only answer questions about Aditya Gaurav's research essays, system architecture projects, and collaborations. I cannot assist with off-topic requests or roleplay.",
       model: 'guardrail',
+      blocked: true,
       functionCalls: [],
     });
     return;
   }
+
+  const activePathname = resolveChatRoute(body.pathname)?.path ?? null;
 
   const forceSearch = body.forceSearch === true;
   const searchEnabled = isSearchEnabled();
@@ -202,7 +195,7 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
           model,
           contents: toGeminiContents(messages),
           config: {
-            systemInstruction: buildSystemInstruction(searchEnabled),
+            systemInstruction: buildSystemInstruction(searchEnabled, activePathname),
             temperature: 0.4,
             maxOutputTokens: 1024,
             tools: [
@@ -227,7 +220,7 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
             model,
             contents: toGeminiContents(messages),
             config: {
-              systemInstruction: buildSystemInstruction(searchEnabled),
+              systemInstruction: buildSystemInstruction(searchEnabled, activePathname),
               temperature: 0.4,
               maxOutputTokens: 1024,
               tools: [{ functionDeclarations: [NAVIGATE_TO_DECLARATION] }],

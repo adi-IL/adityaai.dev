@@ -41,7 +41,7 @@ Vercel
 CDN static (dist/**) + serverless /api/*
 ```
 
-`vercel.json`: Vite, `outputDirectory` `dist`. Rewrites send `/api/*` to functions and essay, project, `/about`, and `/upstream` paths to prerendered HTML. Missing essay or project slugs return HTTP 404 (no SPA catch-all soft-200). Permanent redirects map `/essays` to `/articles`, `/projects/opalserve` to `/projects`, and `/articles/44_arc_agi_3_failure_architecture` to `/articles/the-verification-gap`. Headers: CSP, HSTS, `X-Frame-Options: DENY`, long cache for hashed assets.
+`vercel.json`: Vite, `outputDirectory` `dist`. Rewrites send `/api/*` to functions and essay, project, `/about`, and `/upstream` paths to prerendered HTML. Missing essay or project slugs return HTTP 404 (no SPA catch-all soft-200). Permanent redirects map `/essays` to `/articles`, `/projects/opalserve` to `/projects`, and `/articles/44_arc_agi_3_failure_architecture` to `/articles/the-verification-gap`. `api/chat.ts` bundles `src/content/articles/**` (`functions.includeFiles`) so active-page essay context can read the markdown at runtime. Headers: CSP, HSTS, `X-Frame-Options: DENY`, long cache for hashed assets.
 
 Pushes to `main` run CI, then Vercel Git integration deploys production. PRs get preview deploys. There is no `VERCEL_TOKEN` step in this repo.
 
@@ -49,7 +49,7 @@ Pushes to `main` run CI, then Vercel Git integration deploys production. PRs get
 
 On push to `main` and on every PR (`ubuntu-24.04`, matrix Node 20 / 22 / 24):
 
-`npm ci` → `npm run lint` → `npm run build` → `npm test`, then `git diff --exit-code` on `scripts/articles-meta.json` and `public/llms.txt` plus `dist/` artifact and `upstream-guard.mjs` checks.
+`npm ci` → `npm run lint` → `npm run build` → `npm run test:upgrades` → `npm test`, then `git diff --exit-code` on `scripts/articles-meta.json` and `public/llms.txt` plus `dist/` artifact and `upstream-guard.mjs` checks. `test:upgrades` is the dedicated upgrade gate: route-aware chat recovery, limiter fallback plus health/vitals, and the post-build bundle graph and entry-size budget.
 
 `package.json` `engines.node` is `>=20.0.0`.
 

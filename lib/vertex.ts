@@ -100,6 +100,11 @@ export function isSearchEnabled(): boolean {
   return v === '1' || v === 'true' || v === 'yes';
 }
 
+/** Drop the cached client. Test seam for swapping env and fetch mocks. */
+export function resetGenAIClient(): void {
+  client = null;
+}
+
 /**
  * API key first, then Vertex + env credentials.
  */
