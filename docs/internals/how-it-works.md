@@ -51,7 +51,7 @@ SiteChatWidget  --POST /api/chat-->  api/chat.ts
 
 - Default model `gemini-3.7-flash` (`GEMINI_MODEL`). `temperature: 0.4`, `maxOutputTokens: 1024`.
 - System prompt includes the essay list, project cards, upstream ledger summary, and contact paths.
-- The widget sends the current `pathname`. Known article/project routes add bounded active-page context (essay title + markdown body from `src/content/articles/`, or project content from the registry) so "this essay" resolves to the page being viewed.
+- The widget sends the current `pathname`. Known article/project routes add bounded active-page context (essay title + markdown body from `src/content/articles/`, or project title + markdown body from `src/content/projects/`) so "this essay" resolves to the page being viewed.
 - Starter chips change with the active route.
 - The model may emit `navigateTo` with a `path` validated against `scripts/articles-meta.json` and the project registry. Invalid targets are dropped. If there is no text, the handler fills `Navigating to {path}...`.
 - If `CHAT_ENABLE_SEARCH` is true (default) and the last user message looks external, the request may include Google Search grounding. Citations come back as `sources`.
