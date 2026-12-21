@@ -57,11 +57,11 @@ function ensureGcpCredentialsFromEnv(): void {
 
 export function getVertexProject(): string {
   return (
-    process.env.GCP_PROJECT_ID ||
-    process.env.GOOGLE_CLOUD_PROJECT ||
-    process.env.GCLOUD_PROJECT ||
-    process.env.VITE_GCP_PROJECT_ID ||
-    process.env.GCP_PROJECT ||
+    process.env.GCP_PROJECT_ID?.trim() ||
+    process.env.GOOGLE_CLOUD_PROJECT?.trim() ||
+    process.env.GCLOUD_PROJECT?.trim() ||
+    process.env.VITE_GCP_PROJECT_ID?.trim() ||
+    process.env.GCP_PROJECT?.trim() ||
     ''
   );
 }

@@ -11,9 +11,10 @@ const SECRET_ENV_KEYS = [
 ] as const;
 
 const MAX_LOG_CHARS = 2000;
+const MAX_STACK_CHARS = 2000;
 
 /** Remove known secret values and token-shaped strings from log text. */
-export function redactSecrets(input: string): string {
+export function redactSecrets(input: string, maxChars = MAX_LOG_CHARS): string {
   let output = input;
 
   for (const name of SECRET_ENV_KEYS) {
@@ -33,20 +34,49 @@ export function redactSecrets(input: string): string {
     )
     .replace(/([?&]token=)[^&\s]+/gi, '$1[redacted]');
 
-  return output.slice(0, MAX_LOG_CHARS);
+  return output.length > maxChars ? `${output.slice(0, maxChars)}...` : output;
+}
+
+function sanitizeField(key: string, value: unknown, depth = 0): unknown {
+  if (typeof value === 'string') {
+    return redactSecrets(value, key === 'stack' ? MAX_STACK_CHARS : MAX_LOG_CHARS);
+  }
+  if (value == null || typeof value === 'number' || typeof value === 'boolean') {
+    return value;
+  }
+  if (depth >= 4) {
+    return '[truncated]';
+  }
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((item) => sanitizeField(key, item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v !== undefined) {
+        out[k] = sanitizeField(k, v, depth + 1);
+      }
+    }
+    return out;
+  }
+  return redactSecrets(String(value), MAX_LOG_CHARS);
 }
 
 export type LogLevel = 'info' | 'warn' | 'error';
 
 /** Emit exactly one JSON line per event. */
 export function logStructured(level: LogLevel, event: string, fields: Record<string, unknown> = {}): void {
-  const line = JSON.stringify({
+  const safeFields = sanitizeField('', fields) as Record<string, unknown>;
+  delete safeFields.timestamp;
+  delete safeFields.level;
+  delete safeFields.event;
+
+  const safe = JSON.stringify({
     timestamp: new Date().toISOString(),
     level,
     event,
-    ...fields,
+    ...safeFields,
   });
-  const safe = redactSecrets(line);
 
   if (level === 'error') console.error(safe);
   else if (level === 'warn') console.warn(safe);

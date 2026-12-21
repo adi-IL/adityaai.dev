@@ -48,14 +48,14 @@ function buildPayload(state: MetricState): Record<string, string | number> {
   return payload;
 }
 
-function sendBeacon(state: MetricState): void {
+function sendBeacon(state: MetricState): boolean {
   const payload = buildPayload(state);
-  if (payload.lcp === undefined && payload.cls === undefined && payload.inp === undefined) return;
+  if (payload.lcp === undefined && payload.cls === undefined && payload.inp === undefined) return false;
   const body = JSON.stringify(payload);
 
   if (typeof navigator.sendBeacon === 'function') {
     const blob = new Blob([body], { type: 'application/json' });
-    if (navigator.sendBeacon('/api/vitals', blob)) return;
+    if (navigator.sendBeacon('/api/vitals', blob)) return true;
   }
 
   void fetch('/api/vitals', {
@@ -64,6 +64,7 @@ function sendBeacon(state: MetricState): void {
     body,
     keepalive: true,
   }).catch(() => {});
+  return true;
 }
 
 /** Observe LCP, CLS, and INP; send one beacon when the page is hidden or unloaded. */
@@ -112,8 +113,7 @@ export function initWebVitals(): void {
   let sent = false;
   const flush = () => {
     if (sent) return;
-    sent = true;
-    sendBeacon(state);
+    if (sendBeacon(state)) sent = true;
   };
 
   window.addEventListener('pagehide', flush, { once: true });

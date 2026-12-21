@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import healthHandler from '../api/health.ts';
 import vitalsHandler from '../api/vitals.ts';
 import { checkRateLimit, getRateLimitBackend } from '../lib/rate-limit.ts';
@@ -187,5 +188,16 @@ describe('upgrade observability integration', () => {
     assert.equal(parsed.lcp, 1234.5);
     assert.equal(parsed.cls, 0.01);
     assert.equal(parsed.inp, 42);
+  });
+
+  it('keeps vercel.json function includeFiles valid for the Vercel config schema', () => {
+    const config = JSON.parse(
+      fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'),
+    ) as { functions?: Record<string, { includeFiles?: unknown }> };
+    const includeFiles = config.functions?.['api/chat.ts']?.includeFiles;
+    assert.equal(typeof includeFiles, 'string');
+    assert.ok(String(includeFiles).length > 0 && String(includeFiles).length <= 256);
+    assert.match(String(includeFiles), /src\/content\/\*\*/);
+    assert.match(String(includeFiles), /articles-meta\.json/);
   });
 });

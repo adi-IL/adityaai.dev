@@ -5,7 +5,7 @@
   "framework": "vite",
   "functions": {
     "api/chat.ts": {
-      "includeFiles": ["src/content/**", "scripts/articles-meta.json"]
+      "includeFiles": "{src/content/**,scripts/articles-meta.json}"
     }
   },
   "redirects": [

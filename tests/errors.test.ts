@@ -55,6 +55,34 @@ describe('logError', () => {
     assert.equal(String(parsed.message).includes('re_live_secret_value_123456'), false);
     assert.equal(String(parsed.message).includes('[redacted]'), true);
   });
+
+  it('keeps long error messages and stacks as valid single-line JSON', () => {
+    const savedKey = process.env.RESEND_API_KEY;
+    const originalError = console.error;
+    const lines: string[] = [];
+    process.env.RESEND_API_KEY = 're_long_secret_value_123456';
+    console.error = (message?: unknown) => {
+      lines.push(String(message));
+    };
+
+    try {
+      const err = new Error(`prefix re_long_secret_value_123456 ${'x'.repeat(2500)} re_tail_secret_987654`);
+      err.stack = `Error: ${'y'.repeat(2500)}\n    at fn (/app/re_long_secret_value_123456.ts:1:1)\n${'    at frame (/app/file.ts:1:1)\n'.repeat(80)}`;
+      logError('test:long', err, { requestId: 'req-long', route: '/api/chat', status: 500 });
+    } finally {
+      console.error = originalError;
+      if (savedKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = savedKey;
+    }
+
+    assert.equal(lines.length, 1);
+    assert.equal(lines[0].includes('\n'), false);
+    const parsed = JSON.parse(lines[0]) as Record<string, unknown>;
+    assert.equal(parsed.event, 'request_error');
+    assert.equal(lines[0].includes('re_long_secret_value_123456'), false);
+    assert.equal(lines[0].includes('re_tail_secret_987654'), false);
+    assert.equal(String(parsed.message).includes('[redacted]'), true);
+  });
 });
 
 describe('getRequestId', () => {

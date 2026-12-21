@@ -38,7 +38,7 @@ async function startServer() {
 
   app.use('/api/', apiLimiter);
 
-  app.get('/api/health', (req, res) => {
+  app.all('/api/health', (req, res) => {
     handleHealth(req, res);
   });
 
@@ -66,7 +66,7 @@ async function startServer() {
     void handleChat(req, res);
   });
 
-  app.post('/api/vitals', (req, res) => {
+  app.all('/api/vitals', (req, res) => {
     void handleVitals(req, res);
   });
 

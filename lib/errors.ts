@@ -3,7 +3,7 @@
  * Error logs are one structured JSON line per failure.
  */
 
-import { logStructured, redactSecrets } from './observability.js';
+import { logStructured } from './observability.js';
 
 export type ErrorLogContext = {
   requestId?: string;
@@ -32,9 +32,8 @@ function errorMessage(error: unknown): string {
 }
 
 export function logError(scope: string, error: unknown, context: ErrorLogContext = {}): void {
-  const message = redactSecrets(errorMessage(error));
-  const stack =
-    error instanceof Error && error.stack ? redactSecrets(error.stack).slice(0, 4000) : undefined;
+  const message = errorMessage(error);
+  const stack = error instanceof Error && error.stack ? error.stack : undefined;
 
   logStructured('error', 'request_error', {
     requestId: context.requestId || 'unknown',
