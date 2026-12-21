@@ -34,10 +34,12 @@ function firstForwardedIp(header: string | string[] | undefined): string | undef
 }
 
 export function getRequestId(req: Pick<ApiRequest, 'headers'>): string {
-  const raw = req.headers['x-request-id'] ?? req.headers['x-vercel-id'];
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (typeof value === 'string' && value.trim()) {
-    return value.trim().slice(0, 128);
+  for (const key of ['x-vercel-id', 'x-request-id'] as const) {
+    const raw = req.headers[key];
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim().slice(0, 128);
+    }
   }
   return randomUUID();
 }

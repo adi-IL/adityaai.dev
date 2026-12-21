@@ -2,6 +2,7 @@ import type { ApiRequest, ApiResponse } from '../http.js';
 import { getClientIp, getRequestId, readBody } from '../http.js';
 import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limit.js';
 import { logError } from '../errors.js';
+import { logStructured } from '../observability.js';
 import { isHoneypotTripped } from '../email.js';
 import {
   extractSources,
@@ -208,10 +209,10 @@ export async function handleChat(req: ApiRequest, res: ApiResponse): Promise<voi
       );
     } catch (searchError: unknown) {
       if (useSearch) {
-        logError('chat:search_fallback', searchError, {
+        logStructured('warn', 'chat_search_fallback', {
           ...logContext,
-          status: 502,
           code: 'CHAT_SEARCH_FALLBACK',
+          reason: searchError instanceof Error ? searchError.message : String(searchError),
         });
         actualUseSearch = false;
         result = await generateWithRetry(

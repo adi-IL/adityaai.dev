@@ -93,4 +93,25 @@ describe('handleVitals', () => {
     await handleVitals({ method: 'GET', headers: {} }, res);
     assert.equal(getStatus(), 405);
   });
+
+  it('ignores blank metric strings instead of logging 0', async () => {
+    const originalLog = console.log;
+    const lines: string[] = [];
+    console.log = (message?: unknown) => {
+      lines.push(String(message));
+    };
+
+    const { res, getStatus } = mockVitalsRes();
+    try {
+      await handleVitals(
+        vitalsReq('203.0.113.11', { path: '/', lcp: '', cls: '   ', inp: '' }),
+        res,
+      );
+    } finally {
+      console.log = originalLog;
+    }
+
+    assert.equal(getStatus(), 204);
+    assert.equal(lines.length, 0);
+  });
 });

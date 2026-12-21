@@ -166,9 +166,10 @@ Confirm attempts: 10 / hour / (IP + email) (`subscribe:confirm`). Rate-limited c
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Missing name, invalid email, or Resend rejected owner email |
+| 400 | Missing name or invalid email |
 | 405 | Not POST |
 | 429 | 5 / hour / IP |
+| 502 | Resend rejected owner email |
 | 500 | Missing `RESEND_API_KEY` or unhandled exception |
 
 ## `POST /api/feedback`
@@ -232,9 +233,10 @@ One owner email per call. Recipient + subject fixed server-side.
 
 | Status | Meaning |
 | --- | --- |
-| 400 | Missing hostname, supportUser, password, externalIp, or Resend rejected email |
+| 400 | Missing hostname, supportUser, password, or externalIp |
 | 405 | Not POST |
 | 429 | 15 / hour / IP |
+| 502 | Resend rejected email |
 | 500 | Missing `RESEND_API_KEY` or unhandled exception |
 
 ## Handler map

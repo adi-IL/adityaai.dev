@@ -7,6 +7,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { logStructured } from './observability.js';
 
 export type RateLimitResult =
   | { ok: true; remaining: number; resetMs: number }
@@ -105,11 +106,25 @@ async function checkUpstash(
       ]),
       signal: AbortSignal.timeout(UPSTASH_TIMEOUT_MS),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      logStructured('warn', 'rate_limit_fallback', { namespace, reason: `http_${response.status}` });
+      return null;
+    }
     const payload = (await response.json()) as { result?: unknown; error?: unknown };
-    if (payload.error) return null;
-    return parseUpstashResult(payload.result, now);
-  } catch {
+    if (payload.error) {
+      logStructured('warn', 'rate_limit_fallback', { namespace, reason: 'upstash_error' });
+      return null;
+    }
+    const parsed = parseUpstashResult(payload.result, now);
+    if (!parsed) {
+      logStructured('warn', 'rate_limit_fallback', { namespace, reason: 'invalid_response' });
+    }
+    return parsed;
+  } catch (error: unknown) {
+    logStructured('warn', 'rate_limit_fallback', {
+      namespace,
+      reason: error instanceof Error ? error.name : 'fetch_error',
+    });
     return null;
   }
 }

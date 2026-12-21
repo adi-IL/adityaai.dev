@@ -27,7 +27,7 @@ Related apps, not this repo:
 push to main
         │
         ▼
-GitHub Actions ci.yml: npm ci → lint → build → test → artifact & dist guard
+GitHub Actions ci.yml: npm ci → lint → build → test:upgrades → test → artifact & dist guard
         │
         ▼
 Vercel

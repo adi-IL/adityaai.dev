@@ -37,14 +37,21 @@ export async function withMockGemini<T>(
 
 /** Read the serialized system prompt from a captured generateContent request. */
 export function systemPromptFrom(request: CapturedGeminiRequest | undefined): string {
-  const body = request?.body;
-  if (!body || typeof body !== 'object' || !('systemInstruction' in body)) return '';
+  if (!request) {
+    throw new Error('Expected a captured Gemini request');
+  }
+  const body = request.body;
+  if (!body || typeof body !== 'object' || !('systemInstruction' in body)) {
+    throw new Error('Captured Gemini request is missing systemInstruction');
+  }
   const systemInstruction = body.systemInstruction;
   if (!systemInstruction || typeof systemInstruction !== 'object' || !('parts' in systemInstruction)) {
-    return '';
+    throw new Error('Captured systemInstruction is missing parts');
   }
   const parts = systemInstruction.parts;
   const first = Array.isArray(parts) ? parts[0] : undefined;
-  if (!first || typeof first !== 'object' || !('text' in first)) return '';
-  return typeof first.text === 'string' ? first.text : '';
+  if (!first || typeof first !== 'object' || !('text' in first) || typeof first.text !== 'string') {
+    throw new Error('Captured systemInstruction part is missing text');
+  }
+  return first.text;
 }

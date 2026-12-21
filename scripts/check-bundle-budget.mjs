@@ -15,7 +15,18 @@ import zlib from 'node:zlib';
 const DIST = path.resolve(process.cwd(), 'dist');
 const INDEX_HTML = path.join(DIST, 'index.html');
 const MAX_ENTRY_BYTES = 285_000;
-const PROJECT_BODY_MARKER = 'FRIDAY is a generative immersive visualization engine';
+const THREE_CONTENT_MARKERS = [
+  'WebGLRenderer',
+  'PerspectiveCamera',
+  'BufferGeometry',
+  'node_modules/three',
+  'node_modules/vanta',
+];
+const PROJECT_BODY_MARKERS = [
+  { slug: 'friday', marker: 'FRIDAY is a generative immersive visualization engine' },
+  { slug: 'sentinel', marker: 'Sentinel is an autonomous competitive intelligence platform' },
+  { slug: 'midsphere', marker: 'MidSphere is an autonomous context circuit-breaker engine' },
+];
 
 function fail(message) {
   console.error(`::error::${message}`);
@@ -94,8 +105,15 @@ if (entryBytes > MAX_ENTRY_BYTES) {
 }
 
 for (const [asset, source] of visited) {
-  if (source.includes(PROJECT_BODY_MARKER)) {
-    fail(`project case-study body is inlined into the initial chunk graph: ${asset}`);
+  for (const marker of THREE_CONTENT_MARKERS) {
+    if (source.includes(marker)) {
+      fail(`Three/Vanta runtime code (${marker}) leaked into the initial chunk graph: ${asset}`);
+    }
+  }
+  for (const { slug, marker } of PROJECT_BODY_MARKERS) {
+    if (source.includes(marker)) {
+      fail(`project case-study body (${slug}) is inlined into the initial chunk graph: ${asset}`);
+    }
   }
 }
 

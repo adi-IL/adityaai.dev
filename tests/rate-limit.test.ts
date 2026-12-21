@@ -73,7 +73,8 @@ describe('checkRateLimit', () => {
       });
     };
 
-    const result = await checkRateLimit(`test-upstash-${Date.now()}`, '1.2.3.4', {
+    const ns = `test-upstash-${Date.now()}`;
+    const result = await checkRateLimit(ns, '1.2.3.4', {
       windowMs: 60_000,
       max: 5,
     });
@@ -90,6 +91,9 @@ describe('checkRateLimit', () => {
     assert.ok(Array.isArray(body));
     assert.equal(body[0], 'EVAL');
     assert.equal(body[2], '1');
+    assert.equal(body[3], `ratelimit:${ns}:1.2.3.4`);
+    assert.equal(body[5], '60000');
+    assert.equal(body[6], '5');
     const script = body[1];
     assert.equal(typeof script, 'string');
     if (typeof script !== 'string') return;

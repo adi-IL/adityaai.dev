@@ -22,7 +22,7 @@ Engineering teams lose days between "we need a visual of X" and actually having 
 - **Voice-native workflow** using Gemini Live with ephemeral token generation via your own API key
 - **Deep scan diagnostics** that surface stress points per component
 - **Gesture layer** for explode, rotate, and zoom with hand tracking
-- **BYOK security** - your API key stays in your browser, never on a server
+- **BYOK security** - your API key stays in your browser and is forwarded per request without server persistence
 
 ## Technical architecture
 

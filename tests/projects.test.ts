@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { getProjectBySlug, loadProject, projects } from '../src/lib/projects.ts';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -12,7 +12,7 @@ describe('project bodies stay out of the registry', () => {
     }
   });
 
-  it('lazy-loads each body from src/content/projects', async () => {
+  it('lazy-loads each body from src/content/projects via the Node fallback', async () => {
     for (const project of projects) {
       const loaded = await loadProject(project.slug);
       assert.ok(loaded, `missing body for ${project.slug}`);
@@ -51,6 +51,10 @@ describe('portraits ship from the site', () => {
     'src/pages/ArticleDetail.tsx',
     'src/pages/ProjectDetail.tsx',
   ];
+
+  it('ships public/assets/aditya-gaurav.webp on disk', () => {
+    assert.equal(existsSync(new URL('../public/assets/aditya-gaurav.webp', import.meta.url)), true);
+  });
 
   for (const file of files) {
     it(`${file} uses the local portrait`, () => {

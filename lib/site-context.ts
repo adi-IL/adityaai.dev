@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { logStructured } from './observability.js';
 import { projects, type Project } from '../src/lib/projects.js';
 
 const SITE = 'https://www.adityaai.dev';
@@ -97,6 +98,7 @@ function readMarkdownBody(dirs: string[], slug: string): string {
       // Vercel bundles the markdown via vercel.json includeFiles; local dev reads the source tree.
     }
   }
+  logStructured('warn', 'site_context_missing_markdown', { slug });
   return '';
 }
 

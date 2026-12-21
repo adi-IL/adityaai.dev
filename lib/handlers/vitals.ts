@@ -4,6 +4,7 @@ import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limi
 import { logStructured } from '../observability.js';
 
 function finiteMetric(value: unknown, max: number): number | undefined {
+  if (typeof value === 'string' && value.trim() === '') return undefined;
   const numeric = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : Number.NaN;
   if (!Number.isFinite(numeric) || numeric < 0) return undefined;
   return Math.min(Math.round(numeric * 1000) / 1000, max);

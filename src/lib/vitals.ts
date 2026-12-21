@@ -1,6 +1,8 @@
 type MetricState = {
+  path: string;
   lcp: number;
   cls: number;
+  clsObserved: boolean;
   inp: number;
 };
 
@@ -26,13 +28,18 @@ function isEventTiming(entry: PerformanceEntry): entry is EventTimingEntry {
   return 'interactionId' in entry && typeof entry.interactionId === 'number' && entry.interactionId > 0;
 }
 
-function observe(type: string, onEntries: (entries: PerformanceEntry[]) => void): void {
-  if (typeof PerformanceObserver === 'undefined') return;
+function observe(
+  type: string,
+  onEntries: (entries: PerformanceEntry[]) => void,
+  extraOptions?: Record<string, unknown>,
+): boolean {
+  if (typeof PerformanceObserver === 'undefined') return false;
   try {
     const observer = new PerformanceObserver((list) => onEntries(list.getEntries()));
-    observer.observe({ type, buffered: true });
+    observer.observe({ type, buffered: true, ...extraOptions } as PerformanceObserverInit);
+    return true;
   } catch {
-    // Entry type is not supported in this browser.
+    return false;
   }
 }
 
@@ -40,11 +47,20 @@ function round(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
+function computeInp(interactions: Map<number, number>): number {
+  if (interactions.size === 0) return 0;
+  const sorted = [...interactions.values()].sort((a, b) => b - a);
+  const idx = Math.min(Math.floor(sorted.length / 50), sorted.length - 1);
+  return sorted[idx] ?? 0;
+}
+
 function buildPayload(state: MetricState): Record<string, string | number> {
-  const payload: Record<string, string | number> = { path: window.location.pathname };
+  const payload: Record<string, string | number> = { path: state.path };
   if (state.lcp > 0) payload.lcp = round(state.lcp);
-  if (state.cls > 0) payload.cls = round(state.cls);
   if (state.inp > 0) payload.inp = round(state.inp);
+  if (state.cls > 0 || (state.clsObserved && (state.lcp > 0 || state.inp > 0))) {
+    payload.cls = round(state.cls);
+  }
   return payload;
 }
 
@@ -71,7 +87,13 @@ function sendBeacon(state: MetricState): boolean {
 export function initWebVitals(): void {
   if (typeof window === 'undefined' || typeof PerformanceObserver === 'undefined') return;
 
-  const state: MetricState = { lcp: 0, cls: 0, inp: 0 };
+  const state: MetricState = {
+    path: window.location.pathname,
+    lcp: 0,
+    cls: 0,
+    clsObserved: false,
+    inp: 0,
+  };
 
   observe('largest-contentful-paint', (entries) => {
     const last = entries[entries.length - 1];
@@ -81,7 +103,7 @@ export function initWebVitals(): void {
   let sessionValue = 0;
   let sessionStart = 0;
   let lastEntryTime = 0;
-  observe('layout-shift', (entries) => {
+  state.clsObserved = observe('layout-shift', (entries) => {
     for (const entry of entries) {
       if (!isLayoutShift(entry) || entry.hadRecentInput) continue;
       if (
@@ -99,16 +121,20 @@ export function initWebVitals(): void {
   });
 
   const interactions = new Map<number, number>();
-  observe('event', (entries) => {
-    for (const entry of entries) {
-      if (!isEventTiming(entry)) continue;
-      const current = interactions.get(entry.interactionId) ?? 0;
-      if (entry.duration > current) {
-        interactions.set(entry.interactionId, entry.duration);
-        state.inp = Math.max(state.inp, entry.duration);
+  observe(
+    'event',
+    (entries) => {
+      for (const entry of entries) {
+        if (!isEventTiming(entry)) continue;
+        const current = interactions.get(entry.interactionId) ?? 0;
+        if (entry.duration > current) {
+          interactions.set(entry.interactionId, entry.duration);
+        }
       }
-    }
-  });
+      state.inp = computeInp(interactions);
+    },
+    { durationThreshold: 16 },
+  );
 
   let sent = false;
   const flush = () => {

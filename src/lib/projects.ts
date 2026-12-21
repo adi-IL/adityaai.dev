@@ -133,10 +133,14 @@ export async function loadProject(slug: string): Promise<LoadedProject | null> {
 
   const loader = contentLoaders[contentPathForSlug(slug)];
   if (loader) {
-    return {
-      ...meta,
-      content: await loader(),
-    };
+    try {
+      return {
+        ...meta,
+        content: await loader(),
+      };
+    } catch {
+      return null;
+    }
   }
 
   if (typeof process !== 'undefined' && Boolean(process.versions?.node)) {

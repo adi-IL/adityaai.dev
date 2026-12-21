@@ -129,7 +129,14 @@ describe('handleHealth', () => {
     assert.equal(data.components.vertex.mode, 'none');
   });
 
-  it('rejects non-GET and non-HEAD methods', () => {
+  it('allows HEAD and rejects non-GET/non-HEAD methods', () => {
+    process.env.RESEND_API_KEY = 're_health_secret_123456';
+    process.env.GEMINI_API_KEY = 'AIzaHealthSecret1234567890';
+
+    const headReq = mockHealthReqRes('HEAD');
+    handleHealth(headReq.req, headReq.res);
+    assert.equal(headReq.getStatus(), 200);
+
     const { req, res, getStatus } = mockHealthReqRes('POST');
     handleHealth(req, res);
     assert.equal(getStatus(), 405);

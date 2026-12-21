@@ -93,7 +93,7 @@ Related essays (`RelatedArticles`) score other posts by same `form` (+3), overla
 
 ## Projects
 
-Project metadata lives in `src/lib/projects.ts`: `slug`, `name`, `tagline`, `excerpt`, `category`, `status`, `year`, `stack`, `liveUrl`, `codeUrl`, `ogImage`, `accent`, `metrics`, and optional `award`. Long-form bodies live in `src/content/projects/<slug>.md` and load only on the detail page via `loadProject(slug)`.
+Project metadata lives in `src/lib/projects.ts`: `slug`, `name`, `tagline`, `excerpt`, `category`, `status`, `year`, `stack`, `liveUrl`, `codeUrl`, `ogImage`, `accent`, `metrics`, and optional `award`. Long-form bodies live in `src/content/projects/<slug>.md`; the client loads one body lazily on the detail page via `loadProject(slug)`, while `scripts/prerender.mjs` and `lib/site-context.ts` read the markdown files at build time and for active chat context.
 
 `scripts/prerender.mjs`, `lib/site-context.ts`, and `public/llms.txt` read `src/lib/projects.ts` automatically. The prerender step also reads each `src/content/projects/<slug>.md`. The lab guide's route and `navigateTo` allowlists derive from this registry, so a new project is navigable without editing the chat handler.
 

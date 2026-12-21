@@ -91,10 +91,10 @@ export async function handleVirtualCoffee(req: ApiRequest, res: ApiResponse): Pr
       logError('virtual-coffee:notify', notifyResult.error, {
         requestId,
         route,
-        status: 400,
+        status: 502,
         code: 'VIRTUAL_COFFEE_NOTIFY_FAILED',
       });
-      res.status(400).json({ error: 'Unable to send request. Please try again.' });
+      res.status(502).json({ error: 'Unable to send request. Please try again.' });
       return;
     }
 

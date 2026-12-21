@@ -62,15 +62,21 @@ export default function ProjectDetail() {
     setLoadState('loading');
     setProjectContent('');
 
-    void loadProject(slug).then((loaded) => {
-      if (cancelled) return;
-      if (!loaded) {
-        setLoadState('error');
-        return;
-      }
-      setProjectContent(loaded.content);
-      setLoadState('idle');
-    });
+    void loadProject(slug)
+      .then((loaded) => {
+        if (cancelled) return;
+        if (!loaded) {
+          setLoadState('error');
+          return;
+        }
+        setProjectContent(loaded.content);
+        setLoadState('idle');
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoadState('error');
+        }
+      });
 
     return () => {
       cancelled = true;

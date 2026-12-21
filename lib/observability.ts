@@ -12,6 +12,8 @@ const SECRET_ENV_KEYS = [
 
 const MAX_LOG_CHARS = 2000;
 const MAX_STACK_CHARS = 2000;
+const SENSITIVE_KEY_RE =
+  /^(?:.*[_-])?(?:api[-_]?key|authorization|auth[-_]?token|access[-_]?token|refresh[-_]?token|id[-_]?token|client[-_]?secret|private[-_]?key|secret|password|passwd|credentials?)$/i;
 
 /** Remove known secret values and token-shaped strings from log text. */
 export function redactSecrets(input: string, maxChars = MAX_LOG_CHARS): string {
@@ -53,7 +55,10 @@ function sanitizeField(key: string, value: unknown, depth = 0): unknown {
   if (typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      if (v !== undefined) {
+      if (v === undefined) continue;
+      if (k && SENSITIVE_KEY_RE.test(k) && v != null && typeof v !== 'boolean') {
+        out[k] = '[redacted]';
+      } else {
         out[k] = sanitizeField(k, v, depth + 1);
       }
     }

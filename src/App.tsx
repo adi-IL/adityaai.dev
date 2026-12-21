@@ -55,6 +55,10 @@ function StaticNetworkBackdrop() {
     <div
       aria-hidden="true"
       className="absolute top-[90vh] bottom-0 left-0 right-0 overflow-hidden pointer-events-none"
+      style={{
+        maskImage: mask,
+        WebkitMaskImage: mask,
+      }}
     >
       <div
         className="absolute inset-0 opacity-20"
@@ -62,8 +66,6 @@ function StaticNetworkBackdrop() {
           backgroundImage:
             'radial-gradient(circle, rgba(204, 255, 0, 0.55) 0 1px, transparent 1.5px)',
           backgroundSize: '22px 22px',
-          maskImage: mask,
-          WebkitMaskImage: mask,
         }}
       />
       <div className="absolute inset-0 bg-black/60" />

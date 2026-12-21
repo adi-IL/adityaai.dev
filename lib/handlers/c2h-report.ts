@@ -124,10 +124,10 @@ export async function handleC2hReport(req: ApiRequest, res: ApiResponse): Promis
       logError('c2h-report', result.error, {
         requestId,
         route,
-        status: 400,
+        status: 502,
         code: 'C2H_REPORT_SEND_FAILED',
       });
-      res.status(400).json({ error: 'Unable to send report. Please try again.' });
+      res.status(502).json({ error: 'Unable to send report. Please try again.' });
       return;
     }
 
