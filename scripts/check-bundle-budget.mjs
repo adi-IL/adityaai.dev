@@ -4,6 +4,7 @@
  * Fails CI when:
  * - a vendor-three chunk is part of the initial module graph
  * - the main index-*.js entry exceeds the fixed budget
+ * - a project case-study body is inlined back into the entry chunk
  *
  * Run after `npm run build` from the repo root.
  */
@@ -13,7 +14,8 @@ import zlib from 'node:zlib';
 
 const DIST = path.resolve(process.cwd(), 'dist');
 const INDEX_HTML = path.join(DIST, 'index.html');
-const MAX_ENTRY_BYTES = 300_000;
+const MAX_ENTRY_BYTES = 285_000;
+const PROJECT_BODY_MARKER = 'FRIDAY is a generative immersive visualization engine';
 
 function fail(message) {
   console.error(`::error::${message}`);
@@ -68,7 +70,10 @@ while (queue.length > 0) {
   const source = fs.readFileSync(file, 'utf8');
   visited.set(asset, source);
 
-  for (const match of source.matchAll(/\b(?:from|import)\s*["'](\.\/[^"']+\.js)["']/g)) {
+  for (const match of source.matchAll(/\bfrom\s*["'](\.\/[^"']+\.js)["']/g)) {
+    queue.push(path.posix.normalize(path.posix.join(path.posix.dirname(asset), match[1])));
+  }
+  for (const match of source.matchAll(/\bimport\s*["'](\.\/[^"']+\.js)["']/g)) {
     queue.push(path.posix.normalize(path.posix.join(path.posix.dirname(asset), match[1])));
   }
 }
@@ -88,8 +93,14 @@ if (entryBytes > MAX_ENTRY_BYTES) {
   );
 }
 
+for (const [asset, source] of visited) {
+  if (source.includes(PROJECT_BODY_MARKER)) {
+    fail(`project case-study body is inlined into the initial chunk graph: ${asset}`);
+  }
+}
+
 console.log(
   `bundle check passed: ${entryAsset} ${(entryBytes / 1000).toFixed(2)} kB ` +
     `(gzip ${(gzipBytes / 1000).toFixed(2)} kB, budget ${(MAX_ENTRY_BYTES / 1000).toFixed(2)} kB), ` +
-    `${visited.size} initial chunks, no vendor-three`,
+    `${visited.size} initial chunks, no vendor-three, project bodies lazy`,
 );

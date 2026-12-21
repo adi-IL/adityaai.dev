@@ -68,4 +68,4 @@ Forms: Framework | Architecture | Principle.
   https://www.adityaai.dev/articles/six-paradigm-shifts
 
 ## Stack
-React 19, TypeScript, Vite, Tailwind, Motion, Vercel, Resend, Gemini, Three.js
+React 19, TypeScript, Vite, Tailwind, Motion, Vercel, Resend, Gemini

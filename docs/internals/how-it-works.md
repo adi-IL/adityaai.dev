@@ -6,7 +6,7 @@
 2. Vercel rewrite serves prerendered `dist/articles/<slug>/index.html` when that file exists.
 3. Hashed JS/CSS load. React hydrates the SPA.
 4. Client router handles further navigation.
-5. `GlobalBackgrounds` in `src/App.tsx` renders a static CSS atmospheric backdrop immediately and defers loading `AtmosphericBackground` and `NetworkBackground` (`three` and `vanta`) on `/` via `requestIdleCallback` only on fine-pointer desktop viewports without `prefers-reduced-motion`.
+5. `GlobalBackgrounds` in `src/App.tsx` renders the `/` backdrop as CSS only: an atmospheric glow and a masked dot field. No WebGL or Three.js runs on the initial path.
 
 Missing `/articles/:slug`, `/projects/:slug`, or unknown paths return HTTP 404 (`dist/404.html`, no SPA catch-all rewrite on Vercel). During client-side navigation or local `NODE_ENV=production` Express, unmatched routes render React `NotFound` with `noindex`.
 
@@ -103,7 +103,7 @@ POST /api/feedback { slug, title, reaction, comment?, email? }
 
 ## Projects
 
-Defined only in `src/lib/projects.ts`. Home, Projects list, ProjectDetail, About, LabStrip, chat context, and `scripts/prerender.mjs` all read that registry.
+Metadata lives in `src/lib/projects.ts`; long-form bodies live in `src/content/projects/<slug>.md`. Home, Projects list, ProjectDetail, About, LabStrip, chat context, and `scripts/prerender.mjs` read the registry. ProjectDetail lazy-loads one markdown body through `loadProject(slug)`, so listing surfaces never import full case studies. `scripts/prerender.mjs` reads the markdown files directly.
 
 Live hosts used today:
 

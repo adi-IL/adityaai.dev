@@ -9,10 +9,9 @@ export default function Footer() {
       <div className="max-w-6xl mx-auto px-6 md:px-8 lg:px-12 py-12 flex flex-col md:flex-row items-center justify-between gap-6 border-t border-zinc-900/80">
         <div className="flex items-center gap-4">
           <img
-            src="https://res.cloudinary.com/dpdttqyow/image/upload/f_auto,q_auto,w_100/v1768512786/Screenshot_2026-01-198_v3bwry.png"
+            src="/assets/aditya-gaurav.webp"
             alt="Aditya Gaurav Logo"
             className="size-10 object-contain grayscale opacity-80"
-            referrerPolicy="no-referrer"
             loading="lazy"
             decoding="async"
             width={40}

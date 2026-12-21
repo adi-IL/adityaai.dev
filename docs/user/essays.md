@@ -93,9 +93,9 @@ Related essays (`RelatedArticles`) score other posts by same `form` (+3), overla
 
 ## Projects
 
-Projects are not markdown files. The registry is `src/lib/projects.ts`: `slug`, `name`, `tagline`, `excerpt`, `category`, `status`, `year`, `stack`, `liveUrl`, `codeUrl`, `ogImage`, `accent`, `metrics`, optional `award`, and a long-form `content` string rendered on the project detail page.
+Project metadata lives in `src/lib/projects.ts`: `slug`, `name`, `tagline`, `excerpt`, `category`, `status`, `year`, `stack`, `liveUrl`, `codeUrl`, `ogImage`, `accent`, `metrics`, and optional `award`. Long-form bodies live in `src/content/projects/<slug>.md` and load only on the detail page via `loadProject(slug)`.
 
-`scripts/prerender.mjs`, `lib/site-context.ts`, and `public/llms.txt` read `src/lib/projects.ts` automatically. The lab guide's route and `navigateTo` allowlists also derive from this registry, so a new project is navigable without editing the chat handler.
+`scripts/prerender.mjs`, `lib/site-context.ts`, and `public/llms.txt` read `src/lib/projects.ts` automatically. The prerender step also reads each `src/content/projects/<slug>.md`. The lab guide's route and `navigateTo` allowlists derive from this registry, so a new project is navigable without editing the chat handler.
 
 Canonical brand files for sibling sites:
 
