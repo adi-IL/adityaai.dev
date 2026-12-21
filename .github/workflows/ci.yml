@@ -40,6 +40,9 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Verify bundle budget and initial chunk graph
+        run: npm run check:bundle
+
       - name: Run tests
         run: npm test
 

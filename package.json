@@ -15,6 +15,7 @@
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "check:bundle": "node scripts/check-bundle-budget.mjs",
     "meta": "node scripts/generate-articles-meta.mjs",
     "sync:ledger": "node scripts/sync-ledger.mjs",
     "doctor": "node .cursor/skills/verify-adityaai/scripts/doctor.mjs"
