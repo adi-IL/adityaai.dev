@@ -127,7 +127,9 @@ MidSphere source on GitHub is [adi-IL/MidSphere](https://github.com/adi-IL/MidSp
 
 ## Rate limits
 
-From `lib/rate-limit.ts` and inline checks in `lib/handlers/subscribe.ts`. In-memory. Per Node process locally, per serverless isolate on Vercel. Not Redis.
+`lib/rate-limit.ts` is async. With `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` set, each check runs one atomic Lua script against a sorted set keyed by `ratelimit:<namespace>:<key>`. The script trims timestamps outside the window, counts, rejects over-limit requests, and appends the new timestamp in one round trip, so concurrent isolates cannot race past the cap. Requests time out after 1 second.
+
+If either env var is missing, or Redis errors or times out, the check falls back to the per-isolate in-memory sliding window. Local Express is one process; Vercel is per isolate. `GET /api/health` reports `rateLimit.backend` as `upstash` or `memory`.
 
 Local Express also wraps `/api/` with `express-rate-limit` at 30 / minute. That middleware is not in the Vercel functions.
 
@@ -142,3 +144,10 @@ Local Express also wraps `/api/` with `express-rate-limit` at 30 / minute. That 
 | `virtual-coffee` | 1 hour | 5 / IP |
 | `feedback` | 1 hour | 15 / IP |
 | `c2h-report` | 1 hour | 15 / IP |
+| `vitals` | 1 minute | 30 / IP |
+
+## Observability
+
+- `lib/errors.ts` emits one JSON line per error: `timestamp`, `level`, `event`, `requestId`, `route`, `status`, `code`, `scope`, `message`, `errorName`, and `stack`. Request ids come from `x-request-id` or `x-vercel-id`; otherwise a UUID is generated. Known secret env values and token-shaped strings are redacted before logging. Client response bodies keep their existing shape.
+- `GET /api/health` is shared by Express and Vercel (`lib/handlers/health.ts`). It reports env presence, limiter backend, Resend config, and Vertex config as booleans or mode names. No secret values.
+- `src/lib/vitals.ts` observes LCP, CLS, and INP, then posts one beacon to `/api/vitals` on `pagehide` or when the page becomes hidden. `lib/handlers/vitals.ts` rate-limits and logs one `web_vitals` JSON line. No third-party analytics.

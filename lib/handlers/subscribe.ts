@@ -1,5 +1,5 @@
 import type { ApiRequest, ApiResponse } from '../http.js';
-import { getClientIp, readBody } from '../http.js';
+import { getClientIp, getRequestId, readBody } from '../http.js';
 import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limit.js';
 import { logError } from '../errors.js';
 import {
@@ -9,6 +9,7 @@ import {
   getResend,
   isHoneypotTripped,
   isValidEmail,
+  type ResendClient,
 } from '../email.js';
 import { createConfirmToken, getSiteUrl, verifyConfirmToken } from '../subscribe-token.js';
 
@@ -58,8 +59,10 @@ export async function handleSubscribe(req: ApiRequest, res: ApiResponse): Promis
   }
 
   const ip = getClientIp(req);
+  const requestId = getRequestId(req);
+  const route = '/api/subscribe';
   const ipLimit = RATE_LIMITS.subscribe;
-  const ipRl = checkRateLimit('subscribe:ip', ip, ipLimit);
+  const ipRl = await checkRateLimit('subscribe:ip', ip, ipLimit);
   applyRateLimitHeaders(res, ipRl, ipLimit.max);
   if (!ipRl.ok) {
     res.status(429).json({ error: 'Too many requests. Please try again later.' });
@@ -81,14 +84,19 @@ export async function handleSubscribe(req: ApiRequest, res: ApiResponse): Promis
 
   // Per-address cap: stops using many IPs to spam one inbox with confirm mails.
   // Return generic 200 success to prevent using this endpoint as an email enumeration oracle.
-  const emailRl = checkRateLimit('subscribe:email', email, RATE_LIMITS['subscribe-email']);
+  const emailRl = await checkRateLimit('subscribe:email', email, RATE_LIMITS['subscribe-email']);
   if (!emailRl.ok) {
     res.status(200).json(GENERIC_SUCCESS);
     return;
   }
 
   if (!process.env.RESEND_API_KEY) {
-    logError('subscribe', new Error('RESEND_API_KEY is not configured'));
+    logError('subscribe', new Error('RESEND_API_KEY is not configured'), {
+      requestId,
+      route,
+      status: 200,
+      code: 'SUBSCRIBE_MISCONFIGURED',
+    });
     // Do not leak config state; same happy path copy.
     res.status(200).json(GENERIC_SUCCESS);
     return;
@@ -107,7 +115,12 @@ export async function handleSubscribe(req: ApiRequest, res: ApiResponse): Promis
     });
 
     if (error) {
-      logError('subscribe:confirm-mail', error);
+      logError('subscribe:confirm-mail', error, {
+        requestId,
+        route,
+        status: 200,
+        code: 'SUBSCRIBE_SEND_FAILED',
+      });
       // Generic success to avoid email oracle / retry probing.
       res.status(200).json(GENERIC_SUCCESS);
       return;
@@ -115,7 +128,12 @@ export async function handleSubscribe(req: ApiRequest, res: ApiResponse): Promis
 
     res.status(200).json(GENERIC_SUCCESS);
   } catch (error: unknown) {
-    logError('subscribe', error);
+    logError('subscribe', error, {
+      requestId,
+      route,
+      status: 200,
+      code: 'SUBSCRIBE_UNHANDLED',
+    });
     res.status(200).json(GENERIC_SUCCESS);
   }
 }
@@ -145,7 +163,9 @@ export async function handleSubscribeConfirm(req: ApiRequest, res: ApiResponse):
 
   const email = verified.email;
   const confirmIp = getClientIp(req);
-  const confirmRl = checkRateLimit('subscribe:confirm', `${confirmIp}:${email}`, {
+  const requestId = getRequestId(req);
+  const route = '/api/subscribe/confirm';
+  const confirmRl = await checkRateLimit('subscribe:confirm', `${confirmIp}:${email}`, {
     windowMs: 60 * 60 * 1000,
     max: 10,
   });
@@ -155,7 +175,12 @@ export async function handleSubscribeConfirm(req: ApiRequest, res: ApiResponse):
   }
 
   if (!process.env.RESEND_API_KEY) {
-    logError('subscribe:confirm', new Error('RESEND_API_KEY is not configured'));
+    logError('subscribe:confirm', new Error('RESEND_API_KEY is not configured'), {
+      requestId,
+      route,
+      status: 302,
+      code: 'SUBSCRIBE_CONFIRM_MISCONFIGURED',
+    });
     sendRedirect(res, failUrl);
     return;
   }
@@ -165,7 +190,7 @@ export async function handleSubscribeConfirm(req: ApiRequest, res: ApiResponse):
     await createNewsletterContact(resend, email);
 
     // Welcome + owner notify at most once per email / 24h (token can be re-clicked).
-    const welcomeRl = checkRateLimit('subscribe:welcome', email, {
+    const welcomeRl = await checkRateLimit('subscribe:welcome', email, {
       windowMs: 24 * 60 * 60 * 1000,
       max: 1,
     });
@@ -177,7 +202,12 @@ export async function handleSubscribeConfirm(req: ApiRequest, res: ApiResponse):
         html: welcomeEmailHtml(),
       });
       if (welcomeError) {
-        logError('subscribe:welcome', welcomeError);
+        logError('subscribe:welcome', welcomeError, {
+          requestId,
+          route,
+          status: 302,
+          code: 'SUBSCRIBE_WELCOME_FAILED',
+        });
       }
 
       const notifyTo = getNotifyEmail();
@@ -188,13 +218,23 @@ export async function handleSubscribeConfirm(req: ApiRequest, res: ApiResponse):
         html: `<p style="font-family:sans-serif">Confirmed newsletter subscriber: <strong>${esc(email)}</strong></p>`,
       });
       if (notifyError) {
-        logError('subscribe:notify', notifyError);
+        logError('subscribe:notify', notifyError, {
+          requestId,
+          route,
+          status: 302,
+          code: 'SUBSCRIBE_NOTIFY_FAILED',
+        });
       }
     }
 
     sendRedirect(res, okUrl);
   } catch (error: unknown) {
-    logError('subscribe:confirm', error);
+    logError('subscribe:confirm', error, {
+      requestId,
+      route,
+      status: 302,
+      code: 'SUBSCRIBE_CONFIRM_UNHANDLED',
+    });
     sendRedirect(res, failUrl);
   }
 }
@@ -230,10 +270,7 @@ function isBenignContactError(message: string | undefined): boolean {
   );
 }
 
-async function createNewsletterContact(
-  resend: ReturnType<typeof getResend>,
-  email: string,
-): Promise<void> {
+async function createNewsletterContact(resend: ResendClient, email: string): Promise<void> {
   const segmentId = process.env.RESEND_AUDIENCE_ID?.trim();
 
   // Modern Resend API: segments (audience IDs still work as segment IDs after migration).

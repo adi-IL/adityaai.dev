@@ -59,6 +59,8 @@ Set these in Vercel project env (Production / Preview / Development). After a ch
 
 Email: `RESEND_API_KEY`, optional `NOTIFY_EMAIL`, `RESEND_AUDIENCE_ID`, `SUBSCRIBE_SECRET`, `APP_URL`.
 
+Rate limits: optional `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`. When both are set, limits are shared across isolates. Missing or failing Redis falls back to per-isolate memory.
+
 Chat: `GCP_PROJECT_ID` (or aliases listed in [local run](../user/local.md)), `GCP_LOCATION`, `GCP_CREDENTIALS_JSON`, optional `GEMINI_API_KEY`, `GEMINI_MODEL`, `CHAT_ENABLE_SEARCH`.
 
 Do not commit values. `.env*` is gitignored except `.env.example`.

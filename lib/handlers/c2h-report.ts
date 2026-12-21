@@ -1,5 +1,5 @@
 import type { ApiRequest, ApiResponse } from '../http.js';
-import { getClientIp, readBody } from '../http.js';
+import { getClientIp, getRequestId, readBody } from '../http.js';
 import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limit.js';
 import { logError, publicErrorMessage } from '../errors.js';
 import { clamp, esc, getNotifyEmail, getResend, isHoneypotTripped } from '../email.js';
@@ -21,8 +21,10 @@ export async function handleC2hReport(req: ApiRequest, res: ApiResponse): Promis
   }
 
   const ip = getClientIp(req);
+  const requestId = getRequestId(req);
+  const route = '/api/c2h-report';
   const limit = RATE_LIMITS['c2h-report'];
-  const rl = checkRateLimit('c2h-report', ip, limit);
+  const rl = await checkRateLimit('c2h-report', ip, limit);
   applyRateLimitHeaders(res, rl, limit.max);
   if (!rl.ok) {
     res.status(429).json({ error: 'Too many requests. Please try again later.' });
@@ -68,7 +70,12 @@ export async function handleC2hReport(req: ApiRequest, res: ApiResponse): Promis
   }
 
   if (!process.env.RESEND_API_KEY) {
-    logError('c2h-report', new Error('RESEND_API_KEY is not configured'));
+    logError('c2h-report', new Error('RESEND_API_KEY is not configured'), {
+      requestId,
+      route,
+      status: 500,
+      code: 'C2H_REPORT_MISCONFIGURED',
+    });
     res.status(500).json({ error: 'Service temporarily unavailable.' });
     return;
   }
@@ -114,14 +121,24 @@ export async function handleC2hReport(req: ApiRequest, res: ApiResponse): Promis
     });
 
     if (result.error) {
-      logError('c2h-report', result.error);
+      logError('c2h-report', result.error, {
+        requestId,
+        route,
+        status: 400,
+        code: 'C2H_REPORT_SEND_FAILED',
+      });
       res.status(400).json({ error: 'Unable to send report. Please try again.' });
       return;
     }
 
     res.status(200).json({ success: true });
   } catch (error: unknown) {
-    logError('c2h-report', error);
+    logError('c2h-report', error, {
+      requestId,
+      route,
+      status: 500,
+      code: 'C2H_REPORT_UNHANDLED',
+    });
     res.status(500).json({ error: publicErrorMessage(error) });
   }
 }

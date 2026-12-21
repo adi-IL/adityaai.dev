@@ -1,5 +1,5 @@
 import type { ApiRequest, ApiResponse } from '../http.js';
-import { getClientIp, readBody } from '../http.js';
+import { getClientIp, getRequestId, readBody } from '../http.js';
 import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limit.js';
 import { logError, publicErrorMessage } from '../errors.js';
 import { clamp, esc, getNotifyEmail, getResend, isHoneypotTripped, isValidEmail, stripHtml } from '../email.js';
@@ -26,8 +26,10 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
   }
 
   const ip = getClientIp(req);
+  const requestId = getRequestId(req);
+  const route = '/api/feedback';
   const limit = RATE_LIMITS.feedback;
-  const rl = checkRateLimit('feedback', ip, limit);
+  const rl = await checkRateLimit('feedback', ip, limit);
   applyRateLimitHeaders(res, rl, limit.max);
   if (!rl.ok) {
     res.status(429).json({ error: 'Too many requests. Please try again later.' });
@@ -57,7 +59,12 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
   }
 
   if (!process.env.RESEND_API_KEY) {
-    logError('feedback', new Error('RESEND_API_KEY is not configured'));
+    logError('feedback', new Error('RESEND_API_KEY is not configured'), {
+      requestId,
+      route,
+      status: 500,
+      code: 'FEEDBACK_MISCONFIGURED',
+    });
     res.status(500).json({ error: 'Service temporarily unavailable.' });
     return;
   }
@@ -96,14 +103,19 @@ export async function handleFeedback(req: ApiRequest, res: ApiResponse): Promise
     });
 
     if (sendResult.error) {
-      logError('feedback:send', sendResult.error);
+      logError('feedback:send', sendResult.error, {
+        requestId,
+        route,
+        status: 502,
+        code: 'FEEDBACK_SEND_FAILED',
+      });
       res.status(502).json({ error: 'Unable to send feedback right now. Please try again.' });
       return;
     }
 
     res.status(200).json({ success: true });
   } catch (error: unknown) {
-    logError('feedback', error);
+    logError('feedback', error, { requestId, route, status: 500, code: 'FEEDBACK_UNHANDLED' });
     res.status(500).json({ error: publicErrorMessage(error) });
   }
 }

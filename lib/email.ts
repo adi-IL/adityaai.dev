@@ -1,5 +1,7 @@
 import { Resend } from 'resend';
 
+export type ResendClient = Resend;
+
 let resendClient: Resend | null = null;
 
 export function getResend(): Resend {

@@ -10,6 +10,8 @@ import path from 'node:path';
  * No hardcoded project id. Vertex requires GCP_PROJECT_ID (or an alias) in env.
  */
 
+export type GenAIClient = GoogleGenAI;
+
 let client: GoogleGenAI | null = null;
 
 function credentialsJsonFromEnv(): string | undefined {
@@ -61,6 +63,22 @@ export function getVertexProject(): string {
     process.env.VITE_GCP_PROJECT_ID ||
     process.env.GCP_PROJECT ||
     ''
+  );
+}
+
+export type VertexAuthMode = 'api-key' | 'vertex' | 'none';
+
+export function getVertexAuthMode(): VertexAuthMode {
+  if (process.env.GEMINI_API_KEY?.trim() || process.env.GOOGLE_API_KEY?.trim()) return 'api-key';
+  return getVertexProject() ? 'vertex' : 'none';
+}
+
+export function hasVertexCredentials(): boolean {
+  return Boolean(
+    process.env.GCP_CREDENTIALS_JSON?.trim() ||
+      process.env.GOOGLE_SERVICE_ACCOUNT_JSON?.trim() ||
+      process.env.GOOGLE_CREDENTIALS_JSON?.trim() ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim(),
   );
 }
 

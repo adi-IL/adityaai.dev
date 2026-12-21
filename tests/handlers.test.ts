@@ -28,6 +28,8 @@ let savedVertexEnv: Partial<Record<(typeof VERTEX_ENV_KEYS)[number], string | un
 
 before(() => {
   process.env.RESEND_API_KEY = process.env.RESEND_API_KEY || 're_dummy_test_key_for_unit_tests';
+  delete process.env.UPSTASH_REDIS_REST_URL;
+  delete process.env.UPSTASH_REDIS_REST_TOKEN;
 });
 
 beforeEach(() => {
@@ -234,6 +236,19 @@ describe('API Handlers - HTTP Methods & Guard Checks', () => {
     await handleFeedback(req, res);
     assert.equal(getStatus(), 200);
     assert.deepEqual(getData(), { success: true });
+  });
+
+  it('handleFeedback awaits the async rate limiter before returning 429', async () => {
+    const ip = '198.51.100.77';
+    for (let i = 0; i < 15; i++) {
+      const { req, res, getStatus } = mockReqRes('POST', {}, ip);
+      await handleFeedback(req, res);
+      assert.equal(getStatus(), 400);
+    }
+    const { req, res, getStatus, getData } = mockReqRes('POST', {}, ip);
+    await handleFeedback(req, res);
+    assert.equal(getStatus(), 429);
+    assert.equal(getData().error, 'Too many requests. Please try again later.');
   });
 
   it('handleFeedback returns 502 when Resend returns an error object', async () => {

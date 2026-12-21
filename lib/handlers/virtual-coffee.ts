@@ -1,5 +1,5 @@
 import type { ApiRequest, ApiResponse } from '../http.js';
-import { getClientIp, readBody } from '../http.js';
+import { getClientIp, getRequestId, readBody } from '../http.js';
 import { applyRateLimitHeaders, checkRateLimit, RATE_LIMITS } from '../rate-limit.js';
 import { logError, publicErrorMessage } from '../errors.js';
 import { clamp, esc, getNotifyEmail, getResend, isHoneypotTripped, isValidEmail } from '../email.js';
@@ -14,8 +14,10 @@ export async function handleVirtualCoffee(req: ApiRequest, res: ApiResponse): Pr
   }
 
   const ip = getClientIp(req);
+  const requestId = getRequestId(req);
+  const route = '/api/virtual-coffee';
   const limit = RATE_LIMITS['virtual-coffee'];
-  const rl = checkRateLimit('virtual-coffee', ip, limit);
+  const rl = await checkRateLimit('virtual-coffee', ip, limit);
   applyRateLimitHeaders(res, rl, limit.max);
   if (!rl.ok) {
     res.status(429).json({ error: 'Too many requests. Please try again later.' });
@@ -44,7 +46,12 @@ export async function handleVirtualCoffee(req: ApiRequest, res: ApiResponse): Pr
   }
 
   if (!process.env.RESEND_API_KEY) {
-    logError('virtual-coffee', new Error('RESEND_API_KEY is not configured'));
+    logError('virtual-coffee', new Error('RESEND_API_KEY is not configured'), {
+      requestId,
+      route,
+      status: 500,
+      code: 'VIRTUAL_COFFEE_MISCONFIGURED',
+    });
     res.status(500).json({ error: 'Service temporarily unavailable.' });
     return;
   }
@@ -81,7 +88,12 @@ export async function handleVirtualCoffee(req: ApiRequest, res: ApiResponse): Pr
     });
 
     if (notifyResult.error) {
-      logError('virtual-coffee:notify', notifyResult.error);
+      logError('virtual-coffee:notify', notifyResult.error, {
+        requestId,
+        route,
+        status: 400,
+        code: 'VIRTUAL_COFFEE_NOTIFY_FAILED',
+      });
       res.status(400).json({ error: 'Unable to send request. Please try again.' });
       return;
     }
@@ -95,12 +107,22 @@ export async function handleVirtualCoffee(req: ApiRequest, res: ApiResponse): Pr
 
     if (confirmResult.error) {
       // Notification already sent - still treat as success for the visitor path.
-      logError('virtual-coffee:confirm', confirmResult.error);
+      logError('virtual-coffee:confirm', confirmResult.error, {
+        requestId,
+        route,
+        status: 200,
+        code: 'VIRTUAL_COFFEE_CONFIRM_FAILED',
+      });
     }
 
     res.status(200).json({ success: true });
   } catch (error: unknown) {
-    logError('virtual-coffee', error);
+    logError('virtual-coffee', error, {
+      requestId,
+      route,
+      status: 500,
+      code: 'VIRTUAL_COFFEE_UNHANDLED',
+    });
     res.status(500).json({ error: publicErrorMessage(error) });
   }
 }

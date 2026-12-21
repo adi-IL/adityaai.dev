@@ -37,11 +37,13 @@ api/                      Vercel entrypoints (thin)
   c2h-report.ts
   chat.ts
   feedback.ts
+  health.ts
   subscribe.ts
   subscribe/confirm.ts
   virtual-coffee.ts
+  vitals.ts
 lib/                      Shared server logic
-  handlers/               chat.ts, subscribe.ts, feedback.ts, virtual-coffee.ts, c2h-report.ts
+  handlers/               chat.ts, subscribe.ts, feedback.ts, virtual-coffee.ts, c2h-report.ts, health.ts, vitals.ts
   vertex.ts               Gemini / Vertex client
   site-context.ts         Chat system prompt
   email.ts, errors.ts, http.ts, rate-limit.ts
@@ -100,7 +102,7 @@ Request → api/<name>.ts (or Express)
 
 | Concern | Module |
 | --- | --- |
-| Rate limits | `lib/rate-limit.ts` (in-memory; per isolate on Vercel) |
+| Rate limits | `lib/rate-limit.ts` (Upstash Redis when configured, per-isolate memory fallback) |
 | Input clamp / email | `lib/email.ts` |
 | Public error messages | `lib/errors.ts` |
 | Gemini client | `lib/vertex.ts` |
@@ -115,6 +117,7 @@ Request → api/<name>.ts (or Express)
 | GitHub `adi-IL/adityaai.dev` | Source |
 | Google Cloud Vertex AI | Lab guide. Default model `gemini-3.7-flash` |
 | Resend | Transactional email |
+| Upstash Redis | Cross-isolate rate limits (optional; memory fallback) |
 | Cloudinary | Brand and OG images (CDN URLs in HTML) |
 | Fontshare / Google Fonts | Typography (CSP in `vercel.json`) |
 
