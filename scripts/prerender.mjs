@@ -269,10 +269,17 @@ ${rows}
 </footer>`;
 }
 
+function readProjectMarkdown(slug) {
+  const mdPath = path.resolve(__dirname, "..", "src", "content", "projects", `${slug}.md`);
+  if (!fs.existsSync(mdPath)) return "";
+  return fs.readFileSync(mdPath, "utf-8").trim();
+}
+
 function renderProjectDetailBody(project) {
-  const renderedContent = project.content
+  const markdown = readProjectMarkdown(project.slug);
+  const renderedContent = markdown
     ? renderToStaticMarkup(
-        React.createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, project.content)
+        React.createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, markdown)
       )
     : `<p>${escapeHtml(project.excerpt || "")}</p>`;
 
@@ -632,7 +639,7 @@ Forms: Framework | Architecture | Principle.
 ${essayLinesForLlms}
 
 ## Stack
-React 19, TypeScript, Vite, Tailwind, Motion, Vercel, Resend, Gemini, Three.js
+React 19, TypeScript, Vite, Tailwind, Motion, Vercel, Resend, Gemini
 `;
 
 fs.writeFileSync(path.join(DIST, "llms.txt"), llms, "utf-8");

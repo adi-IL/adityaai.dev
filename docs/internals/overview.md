@@ -80,14 +80,14 @@ docs/
 | `/essays` | Redirect | Permanent redirect to `/articles` |
 | `/articles/:slug` | Essay detail | Lazy markdown, reading telemetry, feedback, related |
 | `/projects` | Project grid | `src/lib/projects.ts`, `src/lib/upstream.ts`, `src/lib/upstreamLedger.ts` |
-| `/projects/:slug` | Project detail | Markdown and metrics in `src/lib/projects.ts` |
+| `/projects/:slug` | Project detail | Metrics in `src/lib/projects.ts`, lazy markdown in `src/content/projects/` |
 | `/about` | Bio / certs | Focus areas, certs, and live shelf/project/upstream counts |
 | `/upstream` | `src/pages/Upstream.tsx` | Open-source merged PR ledger (`src/data/upstream-ledger.json`) |
 | `*` | NotFound | `noIndex` SEO |
 
 The `/projects` receipt strip shows the four curated receipts as one-line summaries while `/upstream` carries the full Issue and Fix account, joined by pull request URL.
 
-SEO is `react-helmet-async` plus prerendered HTML (title, OG, JSON-LD). `GlobalBackgrounds` in `src/App.tsx` renders a static CSS atmospheric fallback on `/` and defers loading `AtmosphericBackground` and `NetworkBackground` (`three` and `vanta`) on `/` via `requestIdleCallback` only on fine-pointer desktop viewports without `prefers-reduced-motion`, while `src/lib/gpu` holds the standalone WebGPU/WebGL2 shader runtime tested in `tests/gpu.test.ts`.
+SEO is `react-helmet-async` plus prerendered HTML (title, OG, JSON-LD). `GlobalBackgrounds` in `src/App.tsx` renders the `/` backdrop as CSS only: an atmospheric glow plus a masked dot field. No Three.js or Vanta ships to the client. `src/lib/gpu` holds the standalone WebGPU/WebGL2 shader runtime tested in `tests/gpu.test.ts`.
 
 ## Backend
 

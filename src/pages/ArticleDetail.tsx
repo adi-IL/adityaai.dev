@@ -248,10 +248,9 @@ export default function ArticleDetail() {
           <div className="mt-20 rounded-3xl border border-zinc-800/70 bg-[#0a0a0a] p-6 md:p-8 flex flex-col sm:flex-row gap-6 justify-between items-start sm:items-center">
             <div className="flex items-center gap-4">
               <img
-                src="https://res.cloudinary.com/dpdttqyow/image/upload/f_auto,q_auto,w_100/v1768512786/Screenshot_2026-01-198_v3bwry.png"
+                src="/assets/aditya-gaurav.webp"
                 alt="Aditya Gaurav"
                 className="size-12 object-contain rounded-xl border border-zinc-800/80 bg-zinc-950 p-1"
-                referrerPolicy="no-referrer"
                 loading="lazy"
                 decoding="async"
                 width={48}
